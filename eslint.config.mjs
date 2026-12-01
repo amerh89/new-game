@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Generated service worker:
     "public/sw.js",
     "public/swe-worker*.js",
+    // Standalone pinball game (own toolchain):
+    "space-cadet/**",
   ]),
 ]);
 
