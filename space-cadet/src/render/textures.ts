@@ -546,21 +546,3 @@ export function drawSky(theme: Theme): HTMLCanvasElement {
   }
   return c;
 }
-
-export function drawScoreSprite(text: string, color: string): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 128;
-  const g = c.getContext('2d')!;
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.font = '800 64px Orbitron, sans-serif';
-  g.shadowColor = color;
-  g.shadowBlur = 18;
-  g.lineWidth = 6;
-  g.strokeStyle = 'rgba(0,0,0,0.8)';
-  g.strokeText(text, 256, 64);
-  g.fillStyle = '#fff';
-  g.fillText(text, 256, 64);
-  return c;
-}

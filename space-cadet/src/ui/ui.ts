@@ -412,7 +412,7 @@ export class UI {
     let status = '';
     if (g.tilted) status = 'TILT';
     else if (g.ballSaveTime > 0 && g.ballInPlay) status = `BALL SAVE ${Math.ceil(g.ballSaveTime)}`;
-    else if (g.multiball) status = `MULTIBALL · ${g.ballsInPlay} BALLS`;
+    else if (g.multiball) status = `MULTIBALL · ${g.ballsInPlay + g.autoLaunchQueue} BALLS`;
     else if (g.combo >= 2) status = `COMBO x${g.combo}`;
     this.set('status', this.els.status, status);
     this.els.tilt.classList.toggle('show', g.tiltMeter > 0.15 || g.tiltWarnings > 0);

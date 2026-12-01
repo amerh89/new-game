@@ -1345,7 +1345,7 @@ export class TableView {
     this.holeBeam.rotation.y += rdt * 0.6;
 
     // neon pulse with promotion glow & multiball
-    const pulse = 1 + game.promotionGlow * 2 + (game.multiball ? 0.4 * Math.sin(t * 10) : 0);
+    const pulse = 1 + game.promotionGlow * 0.7 + (game.multiball ? 0.3 * Math.sin(t * 10) : 0);
     this.neonMats.forEach((m, i) => {
       m.color.set(i === 0 ? this.theme.primary : this.theme.secondary).multiplyScalar(2.2 * pulse * (game.tilted ? 0.15 : 1));
     });
@@ -1390,7 +1390,7 @@ export class TableView {
       u.flashColor.value.copy(this.flashColor);
       u.vignette.value = 0.75;
     }
-    if (this.bloom) this.bloom.strength = 0.7 + this.flash * 1.2 + (game.multiball ? 0.12 : 0);
+    if (this.bloom) this.bloom.strength = 0.7 + this.flash * 0.8 + (game.multiball ? 0.1 : 0);
   }
 
   render() {
@@ -1435,12 +1435,12 @@ export class TableView {
             this.flashAt(p, color, 90);
             break;
           case 'jackpot':
-            this.particles.burst(p, color, 140, 70, 1.2, 1.1, 0.7);
-            this.particles.burst(p, new THREE.Color(1, 0.9, 0.5), 60, 50, 1.0, 0.8, 0.8);
+            this.particles.burst(p, color, 80, 70, 1.0, 0.7, 0.7);
+            this.particles.burst(p, new THREE.Color(1, 0.9, 0.5), 36, 50, 0.9, 0.6, 0.8);
             this.rings.spawn(tp(e.x, e.y, 0.2), color, 25, 1.0);
             this.rings.spawn(tp(e.x, e.y, 0.2), new THREE.Color(1, 1, 1), 14, 0.7);
             this.flashAt(p, color, 300);
-            this.flash = 0.35;
+            this.flash = 0.18;
             this.flashColor.copy(color);
             break;
           case 'kickback':
@@ -1462,15 +1462,15 @@ export class TableView {
           case 'promotion': {
             // higher ranks get a bigger, longer celebration
             const k = Math.min(3.5, pw);
-            this.particles.burst(p, color, Math.round(160 * k), 70 + 15 * k, 1.3 + 0.2 * k, 1.2, 0.8, 20);
-            this.particles.burst(p, new THREE.Color(1, 0.85, 0.3), Math.round(80 * k), 60, 1.4, 1.0, 0.9, 20);
-            for (let i = 0; i < Math.round(k); i++) this.rings.spawn(tp(e.x, e.y, 0.2), i % 2 ? new THREE.Color(1, 0.85, 0.3) : color, 22 + i * 12, 1.0 + i * 0.3);
+            this.particles.burst(p, color, Math.round(60 * k), 80 + 15 * k, 0.9 + 0.1 * k, 0.6, 0.8, 20);
+            this.particles.burst(p, new THREE.Color(1, 0.85, 0.3), Math.round(30 * k), 70, 1.0, 0.5, 0.9, 20);
+            for (let i = 0; i < Math.round(k); i++) this.rings.spawn(tp(e.x, e.y, 0.2), (i % 2 ? new THREE.Color(1, 0.85, 0.3) : color.clone()).multiplyScalar(0.5), 26 + i * 12, 0.9 + i * 0.25);
             if (k > 2) {
               // fireworks across the table for senior ranks
               for (const [fx, fy] of [[10, 80], [40, 80], [12, 35], [38, 35], [25, 95]] as [number, number][])
-                this.particles.burst(tp(fx, fy, 4), new THREE.Color().setHSL(Math.random(), 1, 0.6), 50, 40, 1.2, 0.9, 0.9, 15);
+                this.particles.burst(tp(fx, fy, 4), new THREE.Color().setHSL(Math.random(), 1, 0.6), 28, 40, 1.0, 0.6, 0.9, 15);
             }
-            this.flash = 0.35 + 0.08 * k;
+            this.flash = 0.12 + 0.03 * k;
             this.flashColor.copy(color);
             break;
           }

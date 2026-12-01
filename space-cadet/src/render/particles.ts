@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { drawGlowSprite, drawScoreSprite } from './textures';
+import { drawGlowSprite } from './textures';
 
 /** CPU-simulated, GPU-drawn additive particle system (sparks, bursts, trails). */
 export class Particles {
@@ -51,7 +51,7 @@ export class Particles {
         uniform sampler2D map; varying vec3 vColor; varying float vAlpha;
         void main(){
           vec4 t = texture2D(map, gl_PointCoord);
-          gl_FragColor = vec4(vColor * 3.0 * t.rgb, t.a * vAlpha);
+          gl_FragColor = vec4(vColor * 2.2 * t.rgb, t.a * vAlpha);
         }`,
       transparent: true,
       depthWrite: false,
@@ -184,7 +184,9 @@ export class Popups {
   private pool: { sprite: THREE.Sprite; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement; t: number; vy: number }[] = [];
   constructor(count = 10) {
     for (let i = 0; i < count; i++) {
-      const canvas = drawScoreSprite('', '#fff');
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 128;
       const tex = new THREE.CanvasTexture(canvas);
       tex.colorSpace = THREE.SRGBColorSpace;
       const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false, depthWrite: false });
@@ -202,18 +204,24 @@ export class Popups {
     g.clearRect(0, 0, r.canvas.width, r.canvas.height);
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.font = `800 ${big ? 60 : 50}px Orbitron, sans-serif`;
+    let size = big ? 64 : 54;
+    g.font = `800 ${size}px Orbitron, sans-serif`;
+    const w = g.measureText(text).width;
+    if (w > 960) {
+      size = Math.floor((size * 960) / w);
+      g.font = `800 ${size}px Orbitron, sans-serif`;
+    }
     g.shadowColor = color;
     g.shadowBlur = 20;
     g.lineWidth = 7;
     g.strokeStyle = 'rgba(0,0,0,0.85)';
-    g.strokeText(text, 256, 64);
+    g.strokeText(text, 512, 64);
     g.fillStyle = '#ffffff';
-    g.fillText(text, 256, 64);
+    g.fillText(text, 512, 64);
     r.tex.needsUpdate = true;
     r.sprite.position.copy(p);
     r.sprite.position.y += 4;
-    r.sprite.scale.set(big ? 16 : 11, big ? 4 : 2.75, 1);
+    r.sprite.scale.set(big ? 26 : 20, big ? 3.25 : 2.5, 1);
     r.t = 0;
     r.vy = 6;
     r.sprite.visible = true;
