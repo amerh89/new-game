@@ -203,7 +203,7 @@ export class UI {
     }).join('');
     return `<div class="screen"><div class="card wide panel-glass">
       <h2>HANGAR</h2>
-      <div class="grid2" style="align-items:start">
+      <div class="split">
         <div><div class="lbl" style="margin-bottom:8px">BALL SKINS</div><div class="list">${skins}</div></div>
         <div><div class="lbl" style="margin-bottom:8px">LIGHTING THEMES</div><div class="list">${themes}</div></div>
       </div>
@@ -259,7 +259,7 @@ export class UI {
   private howtoScreen(inPause: boolean) {
     return `<div class="screen"><div class="card wide panel-glass how">
       <h2>FLIGHT MANUAL</h2>
-      <div class="grid2" style="align-items:start">
+      <div class="split">
       <div>
         <h4>KEYBOARD</h4>
         <div class="keys">

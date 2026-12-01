@@ -19,13 +19,13 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
     caches.open(CACHE).then(async (cache) => {
-      const cached = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
+      const cached = await cache.match(req, { ignoreSearch: req.mode === 'navigate', ignoreVary: true });
       const network = fetch(req)
         .then((res) => {
           if (res && res.ok) cache.put(req, res.clone());
           return res;
         })
-        .catch(() => cached || (req.mode === 'navigate' ? cache.match('./index.html') : undefined));
+        .catch(() => cached || (req.mode === 'navigate' ? cache.match('./index.html', { ignoreVary: true }) : Response.error()));
       return cached || network;
     }),
   );

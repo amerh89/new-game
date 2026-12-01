@@ -267,6 +267,11 @@ export class Game {
     return b;
   }
 
+  /** a ball is waiting on the plunger for the player to launch it (not an auto-launch) */
+  get manualPlunge() {
+    return this.phase === 'playing' && !!this.laneBall() && this.pendingAutoFire.length === 0 && this.autoLaunchQueue === 0 && this.ballsInPlay === 1;
+  }
+
   ballInLane(b: Ball) {
     return b.x > 49.6 && b.y < 79 && b.layer === 0;
   }
@@ -819,7 +824,7 @@ export class Game {
     this.addScore(reward, BLACK_HOLE.x, BLACK_HOLE.y, 'MISSION COMPLETE');
     this.emit({ type: 'missionEnd', name: def.name, success: true });
     this.emit({ type: 'sfx', name: 'missionComplete' });
-    this.emit({ type: 'fx', kind: 'promotion', x: 25, y: 50, color: def.color });
+    this.emit({ type: 'fx', kind: 'promotion', x: 25, y: 50, color: def.color, power: 1 + Math.min(this.rank + 1, 8) * 0.25 + this.missionLoop * 0.5 });
     this.slowmo(1.3);
     this.missionIndex++;
     if (this.missionIndex % MISSIONS.length === 0) {

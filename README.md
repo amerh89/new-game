@@ -177,3 +177,9 @@ tests/                   Vitest unit tests
 - Move rules: [chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause. Scheduling: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs), MIT.
 - Sounds are generated in the browser with the Web Audio API; the app icon is original artwork. No GPL-licensed boards, piece sets or sounds are used.
 - Lessons, traps and mating patterns were written for this app. Every line is replayed by `npm run validate`, and the repertoire lines were also checked with a chess engine for blunders.
+
+---
+
+## Also in this repository: Space Cadet — Galactic Remaster
+
+`space-cadet/` holds a separate project: a 3D space pinball game built with Three.js. It has its own toolchain. See [space-cadet/README.md](space-cadet/README.md).

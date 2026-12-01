@@ -81,7 +81,7 @@ class App {
       nudge: (d) => this.state === 'playing' && this.game.nudge(d === 0 ? 0 : d),
       pause: () => this.togglePause(),
       isPlaying: () => this.state === 'playing',
-      launcherActive: () => this.state === 'playing' && !!this.game.laneBall(),
+      launcherActive: () => this.state === 'playing' && this.game.manualPlunge,
       launcherRect: () => this.ui.launcherRect(),
       onLauncherDrag: (a) => (this.launcherAmount = a),
     });
@@ -413,7 +413,7 @@ class App {
     if (!this.demo) {
       const best = this.profile.stats.bestScore[this.mode];
       this.ui.updateHud(g, best, now, this.fpsAvg, this.profile.settings.showFps);
-      this.ui.launcher(this.touch && this.state === 'playing' && !!g.laneBall(), this.launcherAmount);
+      this.ui.launcher(this.touch && this.state === 'playing' && g.manualPlunge, this.launcherAmount);
       // rolling sound from the fastest free ball
       let sp = 0, ramp = false, pan = 0;
       for (const b of g.world.balls) {

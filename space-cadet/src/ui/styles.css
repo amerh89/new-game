@@ -245,3 +245,11 @@ table.lb tr.me td { color: var(--gold); }
   .title-block { margin-bottom: 12px; }
   .btn { padding: 10px 14px; min-height: 40px; }
 }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+@media (max-width: 680px) {
+  .split { grid-template-columns: 1fr; }
+  .split .list { max-height: none; }
+  .card { padding: 20px 16px; }
+  .setting { flex-wrap: wrap; }
+  input[type='range'] { width: 130px; }
+}

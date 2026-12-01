@@ -19,6 +19,13 @@ import {
 } from './textures';
 import { Particles, Rings, Popups } from './particles';
 
+function disposeMaterial(m: THREE.Material) {
+  for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
+  if (m instanceof THREE.ShaderMaterial)
+    for (const u of Object.values(m.uniforms)) if (u.value instanceof THREE.Texture) u.value.dispose();
+  m.dispose();
+}
+
 const TILT = 0.105;
 const UP = new THREE.Vector3(0, 1, 0); // visual playfield incline (rad)
 const CX = 27;
@@ -978,17 +985,16 @@ export class TableView {
     // dispose and rebuild everything visual for simplicity and correctness
     const q = this.quality;
     this.table.traverse((o) => {
-      if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.InstancedMesh) {
+      if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {
         o.geometry.dispose();
         const mats = Array.isArray(o.material) ? o.material : [o.material];
-        mats.forEach((m: THREE.Material & { map?: THREE.Texture | null }) => {
-          m.map?.dispose();
-          m.dispose();
-        });
+        mats.forEach((m: THREE.Material) => disposeMaterial(m));
       }
     });
+    this.disposables = [];
     this.scene.remove(this.hemi);
     this.scene.remove(this.sky);
+    this.sky.geometry.dispose();
     (this.sky.material as THREE.MeshBasicMaterial).map?.dispose();
     this.table.clear();
     this.balls.clear();
@@ -1028,14 +1034,13 @@ export class TableView {
     const shadows = p.shadows > 0;
     this.renderer.shadowMap.enabled = shadows;
     this.keyLight.castShadow = shadows;
-    if (shadows) {
-      this.keyLight.shadow.mapSize.set(p.shadows, p.shadows);
-      this.keyLight.shadow.map?.dispose();
-      this.keyLight.shadow.map = null;
-    }
+    this.keyLight.shadow.map?.dispose();
+    this.keyLight.shadow.map = null;
+    if (shadows) this.keyLight.shadow.mapSize.set(p.shadows, p.shadows);
     this.renderer.shadowMap.needsUpdate = true;
     // reflection probe for the ball
     this.cubeRT?.dispose();
+    if (this.cubeCam) this.scene.remove(this.cubeCam);
     this.cubeRT = null;
     this.cubeCam = null;
     if (p.cube) {
@@ -1059,6 +1064,11 @@ export class TableView {
   }
 
   private setupComposer() {
+    if (this.composer) {
+      for (const pass of this.composer.passes) pass.dispose();
+      this.composer.renderTarget1.dispose();
+      this.composer.renderTarget2.dispose();
+    }
     this.composer?.dispose();
     this.composer = null;
     this.bloom = null;
@@ -1449,14 +1459,21 @@ export class TableView {
             this.rings.spawn(tp(e.x, e.y, 0.2), color, 12, 0.7);
             this.particles.burst(p, color, 30, 36, 0.6, 0.6, 0.4);
             break;
-          case 'promotion':
-            this.particles.burst(p, color, 200, 80, 1.5, 1.2, 0.8, 20);
-            this.particles.burst(p, new THREE.Color(1, 0.85, 0.3), 100, 60, 1.4, 1.0, 0.9, 20);
-            this.rings.spawn(tp(e.x, e.y, 0.2), color, 40, 1.4);
-            this.rings.spawn(tp(e.x, e.y, 0.2), new THREE.Color(1, 0.85, 0.3), 28, 1.1);
-            this.flash = 0.5;
+          case 'promotion': {
+            // higher ranks get a bigger, longer celebration
+            const k = Math.min(3.5, pw);
+            this.particles.burst(p, color, Math.round(160 * k), 70 + 15 * k, 1.3 + 0.2 * k, 1.2, 0.8, 20);
+            this.particles.burst(p, new THREE.Color(1, 0.85, 0.3), Math.round(80 * k), 60, 1.4, 1.0, 0.9, 20);
+            for (let i = 0; i < Math.round(k); i++) this.rings.spawn(tp(e.x, e.y, 0.2), i % 2 ? new THREE.Color(1, 0.85, 0.3) : color, 22 + i * 12, 1.0 + i * 0.3);
+            if (k > 2) {
+              // fireworks across the table for senior ranks
+              for (const [fx, fy] of [[10, 80], [40, 80], [12, 35], [38, 35], [25, 95]] as [number, number][])
+                this.particles.burst(tp(fx, fy, 4), new THREE.Color().setHSL(Math.random(), 1, 0.6), 50, 40, 1.2, 0.9, 0.9, 15);
+            }
+            this.flash = 0.35 + 0.08 * k;
             this.flashColor.copy(color);
             break;
+          }
           case 'drain':
             this.particles.burst(p, color, 24, 20, 0.6, 0.6, 0.6);
             break;
