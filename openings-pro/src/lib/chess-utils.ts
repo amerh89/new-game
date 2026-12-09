@@ -1,4 +1,5 @@
 import { Chess, type Move, type Square } from "chess.js";
+import type { Side } from "./types";
 
 export const START_FEN =
   "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -112,6 +113,68 @@ export function legalTargets(fen: string, from: string): string[] {
 
 export function sideToMove(fen: string): "white" | "black" {
   return fen.split(" ")[1] === "b" ? "black" : "white";
+}
+
+/**
+ * What chess.js says about a game, including repetition and the fifty-move
+ * rule, which need the move history and not just the current FEN.
+ */
+export interface GameFacts {
+  turn: "w" | "b";
+  inCheck: boolean;
+  checkmate: boolean;
+  stalemate: boolean;
+  insufficient: boolean;
+  threefold: boolean;
+  fiftyMove: boolean;
+  draw: boolean;
+  over: boolean;
+  /** The side that delivered checkmate. */
+  winner: Side | null;
+}
+
+export function describeGame(chess: Chess): GameFacts {
+  const checkmate = chess.isCheckmate();
+  const stalemate = chess.isStalemate();
+  const insufficient = chess.isInsufficientMaterial();
+  const threefold = chess.isThreefoldRepetition();
+  const fiftyMove = chess.isDrawByFiftyMoves();
+  const turn = chess.turn();
+  return {
+    turn,
+    inCheck: chess.inCheck(),
+    checkmate,
+    stalemate,
+    insufficient,
+    threefold,
+    fiftyMove,
+    draw: chess.isDraw(),
+    over: chess.isGameOver(),
+    winner: checkmate ? (turn === "w" ? "black" : "white") : null,
+  };
+}
+
+/** PGN for a sequence of SAN moves. A non-start position is stored in the FEN tag. */
+export function toPgn(startFen: string, sans: string[]): string {
+  const chess = new Chess(startFen);
+  for (const san of sans) chess.move(san);
+  return chess.pgn();
+}
+
+/** SAN for a UCI move, or null when chess.js rejects it. */
+export function sanForUci(fen: string, uci: string): string | null {
+  return tryMove(fen, uciToInput(uci))?.san ?? null;
+}
+
+/**
+ * Ply index of the first move when a game starts from `fen`
+ * (0 at the normal starting position). Used so move numbers stay correct.
+ */
+export function fenStartPly(fen: string): number {
+  const parts = fen.split(" ");
+  const fullmove = Number(parts[5] ?? "1");
+  const moveNumber = Number.isFinite(fullmove) && fullmove > 0 ? fullmove : 1;
+  return (moveNumber - 1) * 2 + (parts[1] === "b" ? 1 : 0);
 }
 
 /** "1.e4 e5 2.Nf3" style text for a list of SAN moves. */

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CalendarCheck, Check, ChevronRight, Dumbbell, GraduationCap, Layers, Repeat } from "lucide-react";
+import { CalendarCheck, Check, ChevronRight, Dumbbell, GraduationCap, Layers, Repeat, Swords } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -198,6 +198,24 @@ export default function TrainPage() {
             </div>
           </details>
         )}
+      </Card>
+
+      <Card className="p-4">
+        <ModeHeader
+          icon={Swords}
+          title="Play the computer"
+          text="Start from the board, or from an opening you are learning. Four strengths, from a gentle beginner to a full-strength engine."
+          tone="bg-primary/15 text-primary"
+        />
+        <Button asChild className="mt-4 w-full justify-between">
+          <Link href="/play">
+            Play Stockfish
+            <ChevronRight className="size-5 shrink-0" />
+          </Link>
+        </Button>
+        <p className="mt-3 text-xs leading-relaxed text-muted">
+          In the library, open any line and choose “Play from here” to start at that exact position.
+        </p>
       </Card>
     </div>
   );

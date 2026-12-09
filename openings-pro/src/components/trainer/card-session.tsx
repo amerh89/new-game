@@ -5,7 +5,9 @@ import Link from "next/link";
 import { motion } from "framer-motion";
 import { Check, Eye, RotateCcw, Trophy, X } from "lucide-react";
 import { BoardLayout } from "@/components/board/board-layout";
+import { BoardRow } from "@/components/board/eval-bar";
 import { ChessBoard, type BoardArrow } from "@/components/board/chess-board";
+import { EngineAssist } from "@/components/engine/engine-panel";
 import { TrainerHeader } from "@/components/trainer-frame";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -200,6 +202,8 @@ export function CardSessionView({ cards, title, schedule, closeHref }: CardSessi
   const sideName = card.side === "white" ? "White" : "Black";
 
   return (
+    <EngineAssist fen={fen} mode="train" orientation={card.side}>
+      {({ arrows: engineArrows, evalBar, panel }) => (
     <div className="flex flex-col">
       <TrainerHeader
         title={title}
@@ -209,16 +213,19 @@ export function CardSessionView({ cards, title, schedule, closeHref }: CardSessi
       />
       <BoardLayout
         board={
-          <ChessBoard
-            fen={fen}
-            orientation={card.side}
-            interactive={phase === "answer"}
-            onMove={submit}
-            lastMove={lastMove}
-            arrows={arrows}
-            marks={phase === "correct" ? { [card.to]: "good" } : undefined}
-            shakeKey={shakeKey}
-          />
+          <BoardRow evalBar={evalBar}>
+            <ChessBoard
+              fen={fen}
+              orientation={card.side}
+              interactive={phase === "answer"}
+              onMove={submit}
+              lastMove={lastMove}
+              arrows={[...arrows, ...engineArrows]}
+              marks={phase === "correct" ? { [card.to]: "good" } : undefined}
+              shakeKey={shakeKey}
+              className={evalBar ? "mx-0 max-w-none" : undefined}
+            />
+          </BoardRow>
         }
       >
         <Card className="min-h-[120px] p-4" aria-live="polite">
@@ -249,7 +256,10 @@ export function CardSessionView({ cards, title, schedule, closeHref }: CardSessi
             <Eye className="size-4" /> I don&apos;t know — show me
           </Button>
         )}
+        {panel}
       </BoardLayout>
     </div>
+      )}
+    </EngineAssist>
   );
 }

@@ -6,7 +6,9 @@ A chess openings trainer you install on your iPhone like an app. Built for impro
 - **Review** with spaced repetition (FSRS) — positions come back just before you would forget them
 - **Quiz** yourself: name the opening, find the next move, spot the trap, judge the position, or take a 20-question timed test
 - **Checkmates**: 14 traps with "how to defend", 8 mating patterns, and 1,500 mate-in-1/2/3 puzzles
-- **Works offline** and needs no account. Progress is saved on your device (optional cloud sync with Supabase)
+- **Engine**: Stockfish evaluates the position you are on (an eval bar and the engine's move) while you study or train
+- **Play the computer** from the starting position or from any opening, at four strengths
+- **Works offline** and needs no account. Progress is saved on your device (optional cloud sync with Supabase). The engine itself downloads the first time you turn it on (about 2 MB) and is kept for later
 
 ## What is inside
 
@@ -15,7 +17,7 @@ A chess openings trainer you install on your iPhone like an app. Built for impro
 | Curated openings | Italian Game, London System, Queen's Gambit, Vienna Game (White) · 1...e5, Two Knights / Fried Liver defence, Caro-Kann, Scandinavian (vs 1.e4) · Queen's Gambit Declined, Slav (vs 1.d4) · recognise-only: Ruy Lopez, Sicilian, French, King's Indian, Scotch |
 | Library | 3,865 named openings from the Lichess openings list, searchable by name or ECO code |
 | Puzzles | 1,500 Lichess checkmate puzzles (500 each of mate in 1, 2 and 3), rated 600–1500 |
-| Stack | Next.js (App Router) · TypeScript (strict) · Tailwind CSS · shadcn/ui-style components · framer-motion · chess.js · react-chessboard · ts-fsrs · Zustand · Serwist (PWA) · optional Supabase |
+| Stack | Next.js (App Router) · TypeScript (strict) · Tailwind CSS · shadcn/ui-style components · framer-motion · chess.js · Stockfish 19 (lite, in a web worker) · react-chessboard · ts-fsrs · Zustand · Serwist (PWA) · optional Supabase |
 
 ---
 
@@ -41,7 +43,7 @@ npm run start
 
 | Command | What it does |
 | --- | --- |
-| `npm run dev` | Start the development server |
+| `npm run dev` | Start the development server (webpack, same as the production build) |
 | `npm run build` | Production build (also generates the service worker) |
 | `npm run start` | Serve the production build |
 | `npm run validate` | Replay every curated line, trap, pattern, library opening and puzzle with chess.js. Fails on any illegal move, and checks that everything labelled "mate" really is checkmate |
@@ -147,16 +149,19 @@ scripts/
   generate-icons.ts      Draws the app icons
   validate.ts            npm run validate
 src/
-  app/                   Screens (Home, Library, Explorer, Repertoire, Train, Quiz, Mates, Progress, Settings)
+  app/                   Screens (Home, Library, Explorer, Repertoire, Train, Play, Quiz, Mates, Progress, Settings)
   components/            Board, trainer and UI components
   lib/
     training/engine.ts   Cards, line runs and review sessions (pure functions)
+    engine/              Stockfish worker, UCI parsing, evaluation text, difficulty
+    play.ts              Play-vs-computer rules (chess.js)
     srs.ts               FSRS scheduling
     puzzle.ts            Puzzle move handling
     quiz.ts              Quiz question generation
     sound.ts             Web Audio sound effects (no audio files)
   store/                 Zustand stores saved to localStorage
   app/sw.ts              Service worker (offline support)
+public/engine/           Stockfish wasm, loaded on demand (GPL-3.0)
 supabase/migrations/     SQL for optional sync
 tests/                   Vitest unit tests
 ```
@@ -167,6 +172,8 @@ tests/                   Vitest unit tests
 - **Learn** plays a whole line with hints. When you finish, each of your moves becomes a card. Moves you got wrong are marked "again" and come back sooner.
 - **Review** shows the cards that are due today. A wrong move shakes the board, shows the right move with an arrow, asks you to play it, and marks the card "again".
 - **Drill** picks random positions from one opening. It counts towards your accuracy but does not change the review schedule.
+- **Engine** (on the lesson, in a training session, or while you play) loads Stockfish only after you switch it on. In a lesson it draws the engine move straight away. In training the move stays hidden until you tap "Show engine move", so it does not give away the answer.
+- **Play the computer** is on the Train tab, and "Play from here" on any opening starts at the position on the board. Beginner and Casual look only a few moves ahead. Club and Strong play properly.
 
 ---
 
@@ -174,6 +181,7 @@ tests/                   Vitest unit tests
 
 - Opening names and puzzles: [Lichess](https://lichess.org) open data, **CC0**.
 - Board and piece graphics: [react-chessboard](https://github.com/Clariity/react-chessboard), **MIT**.
-- Move rules: [chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause. Scheduling: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs), MIT.
-- Sounds are generated in the browser with the Web Audio API; the app icon is original artwork. No GPL-licensed boards, piece sets or sounds are used.
+- Move rules, check, checkmate, stalemate, draws and PGN: [chess.js](https://github.com/jhlywa/chess.js), BSD-2-Clause. Scheduling: [ts-fsrs](https://github.com/open-spaced-repetition/ts-fsrs), MIT.
+- Sounds are generated in the browser with the Web Audio API; the app icon is original artwork. The board, the piece graphics and the sounds are not GPL.
+- **Engine: [Stockfish](https://github.com/official-stockfish/Stockfish) 19, GNU GPL v3.** OpeningsPro uses the unmodified lite single-threaded WebAssembly build from [stockfish.js 19.0.1](https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1) (Nathan Rugg and Chess.com). The files live in `public/engine/` and load in a web worker the first time you ask for an evaluation or a computer move, so they are not part of the first page. The licence text is [`third-party/stockfish/COPYING.txt`](third-party/stockfish/COPYING.txt) and is also served at `/engine/COPYING.txt`. Source for this exact build: <https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1>.
 - Lessons, traps and mating patterns were written for this app. Every line is replayed by `npm run validate`, and the repertoire lines were also checked with a chess engine for blunders.

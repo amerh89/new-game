@@ -4,11 +4,13 @@ import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, Check, Dumbbell, GraduationCap, Plus, RefreshCcw, Target } from "lucide-react";
+import { AlertTriangle, Check, Dumbbell, GraduationCap, Plus, RefreshCcw, Swords, Target } from "lucide-react";
 import { PageHeader } from "@/components/page-header";
 import { BoardLayout } from "@/components/board/board-layout";
 import { BoardNav } from "@/components/board/board-nav";
+import { BoardRow } from "@/components/board/eval-bar";
 import { ChessBoard, type BoardArrow } from "@/components/board/chess-board";
+import { EngineAssist } from "@/components/engine/engine-panel";
 import { MoveList } from "@/components/board/move-list";
 import { SwipeArea } from "@/components/swipe-area";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLibrary } from "@/hooks/use-data";
 import { useLineViewer } from "@/hooks/use-line-viewer";
 import { getCurated, getLines, GROUP_LABELS } from "@/lib/curated";
+import { playUrl } from "@/lib/play";
 import { useProgress } from "@/store/progress";
 import { cn } from "@/lib/utils";
 import type { CuratedOpening, LibraryOpening, Side } from "@/lib/types";
@@ -96,20 +99,26 @@ function CuratedExplorer({ opening, initialLine }: { opening: CuratedOpening; in
         }
       />
 
+      <EngineAssist fen={viewer.fen} mode="study" orientation={orientation}>
+        {({ arrows: engineArrows, evalBar, panel }) => (
       <BoardLayout
         board={
           <SwipeArea onSwipeLeft={() => setPly(ply + 1)} onSwipeRight={() => setPly(ply - 1)}>
-            <ChessBoard
-              fen={viewer.fen}
-              orientation={orientation}
-              lastMove={viewer.last}
-              arrows={arrows}
-            />
+            <BoardRow evalBar={evalBar}>
+              <ChessBoard
+                fen={viewer.fen}
+                orientation={orientation}
+                lastMove={viewer.last}
+                arrows={[...arrows, ...engineArrows]}
+                className={evalBar ? "mx-0 max-w-none" : undefined}
+              />
+            </BoardRow>
           </SwipeArea>
         }
       >
         <MoveList sans={line.sans} ply={ply} onSelect={setPly} />
         <BoardNav ply={ply} total={viewer.total} onChange={setPly} />
+        {panel}
         <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 lg:mx-0 lg:flex-wrap lg:px-0" role="tablist" aria-label="Lines">
           {lines.map((l, i) => (
             <button
@@ -171,6 +180,11 @@ function CuratedExplorer({ opening, initialLine }: { opening: CuratedOpening; in
             </Link>
           </Button>
         </div>
+        <Button asChild>
+          <Link href={playUrl({ fen: viewer.fen, side: opening.side, name: opening.name, openingId: opening.id })}>
+            <Swords className="size-5" /> Play from here
+          </Link>
+        </Button>
 
         <Tabs defaultValue="overview" className="mt-2">
           <TabsList>
@@ -225,6 +239,8 @@ function CuratedExplorer({ opening, initialLine }: { opening: CuratedOpening; in
           </TabsContent>
         </Tabs>
       </BoardLayout>
+        )}
+      </EngineAssist>
     </div>
   );
 }
@@ -255,15 +271,26 @@ function LibraryExplorer({ opening }: { opening: LibraryOpening }) {
           </Button>
         }
       />
+      <EngineAssist fen={viewer.fen} mode="study" orientation={orientation}>
+        {({ arrows: engineArrows, evalBar, panel }) => (
       <BoardLayout
         board={
           <SwipeArea onSwipeLeft={() => setPly(ply + 1)} onSwipeRight={() => setPly(ply - 1)}>
-            <ChessBoard fen={viewer.fen} orientation={orientation} lastMove={viewer.last} arrows={arrows} />
+            <BoardRow evalBar={evalBar}>
+              <ChessBoard
+                fen={viewer.fen}
+                orientation={orientation}
+                lastMove={viewer.last}
+                arrows={[...arrows, ...engineArrows]}
+                className={evalBar ? "mx-0 max-w-none" : undefined}
+              />
+            </BoardRow>
           </SwipeArea>
         }
       >
         <MoveList sans={sans} ply={ply} onSelect={setPly} />
         <BoardNav ply={ply} total={viewer.total} onChange={setPly} />
+        {panel}
 
         <Card className="p-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -292,7 +319,14 @@ function LibraryExplorer({ opening }: { opening: LibraryOpening }) {
             <RepertoireButton id={repId} side={side} />
           </div>
         </Card>
+        <Button asChild>
+          <Link href={playUrl({ fen: viewer.fen, side, name: opening.name })}>
+            <Swords className="size-5" /> Play from here
+          </Link>
+        </Button>
       </BoardLayout>
+        )}
+      </EngineAssist>
     </div>
   );
 }

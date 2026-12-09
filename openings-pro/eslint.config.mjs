@@ -15,6 +15,8 @@ const eslintConfig = defineConfig([
     // Generated service worker:
     "public/sw.js",
     "public/swe-worker*.js",
+    // Vendored Stockfish worker (GPL). Do not lint the generated build.
+    "public/engine/**",
   ]),
 ]);
 
