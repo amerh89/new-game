@@ -6,10 +6,11 @@ A home for my game projects. Each project lives in its own folder with its own
 | Folder | What it is |
 | --- | --- |
 | [`openings-pro/`](openings-pro/) | **OpeningsPro**: a chess openings trainer (Next.js PWA) with lessons, spaced repetition, quizzes and checkmate puzzles |
+| [`space-cadet/`](space-cadet/) | **Space Cadet: Galactic Remaster**: a 3D space pinball game (Three.js + Vite) |
 
 ## Working on a project
 
-Change into the project's folder first, then use its own commands:
+Change into the project's folder first, then use its own commands (each project has its own toolchain; see its README):
 
 ```bash
 cd openings-pro

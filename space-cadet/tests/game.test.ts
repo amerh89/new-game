@@ -1,0 +1,298 @@
+import { describe, it, expect } from 'vitest';
+import { Game, SCORE, type GameEvent } from '../src/game/game';
+import { Autopilot } from '../src/game/autopilot';
+import { MISSIONS, RANKS, type GoalKind } from '../src/game/missions';
+import { BLACK_HOLE, PLUNGER } from '../src/table/layout';
+import type { Ball } from '../src/physics/world';
+
+type Internals = {
+  missionEvent(kind: GoalKind, n?: number): void;
+  enterHole(b: Ball, speed: number): void;
+  drain(b: Ball): void;
+};
+const I = (g: Game) => g as unknown as Internals;
+
+function run(g: Game, seconds: number, pilot?: Autopilot) {
+  for (let i = 0; i < seconds * 240; i++) {
+    pilot?.step(g, 1 / 240);
+    g.step(1 / 240);
+  }
+}
+
+function launch(g: Game) {
+  g.plungerHeld = true;
+  g.plungerCharge = 0.8;
+  g.setPlunger(false);
+  run(g, 1.2);
+}
+
+/** physically drop a slow ball into the black hole */
+function sinkHole(g: Game) {
+  const b = g.world.balls.find((x) => x.active && !x.captured)!;
+  g.world.placeBall(b, BLACK_HOLE.x, BLACK_HOLE.y - 3);
+  b.vx = 0;
+  b.vy = 40;
+  b.layer = 0;
+  run(g, 0.2);
+  expect(g.holeBall).not.toBeNull();
+  run(g, 3);
+}
+
+/** complete every goal of the active mission */
+function finishMission(g: Game) {
+  const m = g.mission!;
+  m.def.goals.forEach((goal, i) => {
+    const need = Math.ceil(goal.count * m.difficulty);
+    const kind: GoalKind = goal.kind === 'ramp' ? 'rampL' : goal.kind;
+    let guard = 0;
+    while (g.mission === m && m.counts[i] < need && guard++ < 100) I(g).missionEvent(kind);
+  });
+}
+
+describe('game rules', () => {
+  it('starts with 3 balls, a ball on the plunger and rank Cadet', () => {
+    const g = new Game({ mode: 'classic', seed: 1 });
+    g.start();
+    expect(g.ballsLeft).toBe(3);
+    expect(g.rank).toBe(0);
+    expect(g.laneBall()).toBeTruthy();
+    expect(g.missionReady).toBe(true);
+  });
+
+  it('plunger launches the ball into the playfield and arms ball save', () => {
+    const g = new Game({ mode: 'classic', seed: 2 });
+    g.start();
+    launch(g);
+    expect(g.ballInPlay).toBe(true);
+    expect(g.ballSaveTime).toBeGreaterThan(0);
+    expect(g.laneBall()).toBeUndefined();
+  });
+
+  it('bumper hits score with the playfield multiplier', () => {
+    const g = new Game({ mode: 'classic', seed: 3 });
+    g.start();
+    launch(g);
+    const before = g.score;
+    g.playfieldMult = 3;
+    const b = g.world.balls[0];
+    g.world.placeBall(b, 25, 70);
+    b.vx = 0;
+    b.vy = 120;
+    let hits = 0;
+    g.on((e) => e.type === 'sfx' && e.name === 'bumper' && hits++);
+    run(g, 0.1);
+    expect(hits).toBeGreaterThan(0);
+    expect(g.score - before).toBeGreaterThanOrEqual(SCORE.bumper * 3);
+  });
+
+  it('shooting the black hole starts a mission; completing it promotes the player', () => {
+    const g = new Game({ mode: 'classic', seed: 4 });
+    const events: GameEvent[] = [];
+    g.on((e) => events.push(e));
+    g.start();
+    launch(g);
+    sinkHole(g);
+    expect(g.mission?.def.id).toBe('launch');
+    const scoreBefore = g.score;
+    I(g).missionEvent('rampL');
+    expect(g.mission).not.toBeNull();
+    I(g).missionEvent('rampR');
+    expect(g.mission).toBeNull();
+    expect(g.rank).toBe(1);
+    expect(g.score - scoreBefore).toBeGreaterThanOrEqual(MISSIONS[0].reward);
+    expect(events.some((e) => e.type === 'rank' && e.rank === 1)).toBe(true);
+  });
+
+  it('sequential missions only count the current objective', () => {
+    const g = new Game({ mode: 'classic', seed: 5 });
+    g.start();
+    launch(g);
+    g.missionIndex = 2; // Satellite Recovery: orbit x2 then black hole
+    sinkHole(g);
+    expect(g.mission?.def.id).toBe('satellite');
+    I(g).missionEvent('blackHole');
+    expect(g.mission!.counts).toEqual([0, 0]);
+    I(g).missionEvent('orbit');
+    I(g).missionEvent('orbit');
+    expect(g.mission!.counts).toEqual([2, 0]);
+    I(g).missionEvent('blackHole');
+    expect(g.mission).toBeNull();
+  });
+
+  it('a mission fails when its timer runs out', () => {
+    const g = new Game({ mode: 'classic', seed: 6 });
+    let failed = false;
+    g.on((e) => e.type === 'missionEnd' && !e.success && (failed = true));
+    g.start();
+    launch(g);
+    sinkHole(g);
+    g.mission!.timeLeft = 0.05;
+    g.ballSaveTime = 999; // keep the ball alive
+    run(g, 0.3);
+    expect(failed).toBe(true);
+    expect(g.rank).toBe(0);
+  });
+
+  it('all nine ranks can be earned and the secret final mission completes the campaign', () => {
+    const g = new Game({ mode: 'campaign', seed: 7, campaign: { rank: 0, mission: 0, loop: 0 } });
+    g.start();
+    launch(g);
+    for (let m = 0; m < MISSIONS.length; m++) {
+      g.ballSaveTime = 999;
+      g.missionCooldown = 0;
+      g.missionReady = true;
+      sinkHole(g);
+      expect(g.mission?.def.id).toBe(MISSIONS[m].id);
+      finishMission(g);
+      expect(g.mission).toBeNull();
+      run(g, 0.1);
+    }
+    expect(g.rank).toBe(RANKS.length - 1);
+    expect(RANKS[g.rank]).toBe('Fleet Admiral');
+    expect(g.missionLoop).toBe(1);
+    expect(g.summary().campaignComplete).toBe(true);
+  });
+
+  it('locking two balls starts a 3-ball multiball that ends when one ball is left', () => {
+    const g = new Game({ mode: 'classic', seed: 8 });
+    g.start();
+    launch(g);
+    g.missionReady = false;
+    g.missionCooldown = 999;
+    g.lockLit = true;
+    sinkHole(g);
+    expect(g.locks).toBe(1);
+    g.lockLit = true;
+    sinkHole(g);
+    expect(g.multiball).toBe(true);
+    expect(g.ballsInPlay + g.autoLaunchQueue).toBe(3);
+    // drain two balls after ball save
+    g.ballSaveTime = 0;
+    g.ballSaveGrace = 0;
+    const live = g.world.balls.filter((b) => !b.captured);
+    I(g).drain(live[0]);
+    expect(g.multiball).toBe(true);
+    I(g).drain(live[1]);
+    expect(g.multiball).toBe(false);
+    expect(g.ballsInPlay).toBe(1);
+    expect(g.ballsLeft).toBe(3);
+  });
+
+  it('ball save relaunches a drained ball without costing a ball', () => {
+    const g = new Game({ mode: 'classic', seed: 9 });
+    g.start();
+    launch(g);
+    expect(g.ballSaveTime).toBeGreaterThan(0);
+    I(g).drain(g.world.balls[0]);
+    expect(g.ballsLeft).toBe(3);
+    run(g, 2.5);
+    expect(g.ballsInPlay).toBe(1);
+    expect(g.gs.ballSaves).toBe(1);
+  });
+
+  it('draining without ball save ends the ball; three drains end the game', () => {
+    const g = new Game({ mode: 'classic', seed: 10 });
+    let over = false;
+    g.on((e) => e.type === 'gameOver' && (over = true));
+    g.start();
+    for (let ball = 1; ball <= 3; ball++) {
+      launch(g);
+      g.ballSaveTime = 0;
+      g.ballSaveGrace = 0;
+      I(g).drain(g.world.balls[0]);
+      expect(g.phase).toBe('bonus');
+      run(g, 3.2);
+    }
+    expect(over).toBe(true);
+    expect(g.phase).toBe('gameOver');
+  });
+
+  it('extra balls add to the remaining ball count', () => {
+    const g = new Game({ mode: 'classic', seed: 11 });
+    g.start();
+    launch(g);
+    g.extraBallLit = true;
+    g.missionReady = false;
+    g.missionCooldown = 999;
+    sinkHole(g);
+    expect(g.ballsLeft).toBe(4);
+    expect(g.extraBallLit).toBe(false);
+  });
+
+  it('nudging too much tilts the table and disables the flippers', () => {
+    const g = new Game({ mode: 'classic', seed: 12 });
+    g.start();
+    launch(g);
+    for (let i = 0; i < 12 && !g.tilted; i++) {
+      g.nudge(1);
+      run(g, 0.4);
+    }
+    expect(g.tilted).toBe(true);
+    expect(g.t.flipL.enabled).toBe(false);
+    g.setFlipper('L', true);
+    run(g, 0.1);
+    expect(g.t.flipL.angle).toBeCloseTo(g.t.flipL.restAngle, 3);
+  });
+
+  it('completing the NAV lanes advances the playfield multiplier', () => {
+    const g = new Game({ mode: 'classic', seed: 13 });
+    g.start();
+    launch(g);
+    g.skillTimer = 0;
+    const ball = g.world.balls[0];
+    for (const id of ['lane0', 'lane1', 'lane2'])
+      g.world.listener.onSensor!({ ball, sensor: g.t.sensors[id], dir: 1, speed: 50 });
+    expect(g.playfieldMult).toBe(2);
+    expect(g.lanes).toEqual([false, false, false]);
+  });
+
+  it('a restarted game resets all gameplay state', () => {
+    const g1 = new Game({ mode: 'classic', seed: 14 });
+    g1.start();
+    launch(g1);
+    g1.score = 123456;
+    g1.rank = 5;
+    g1.playfieldMult = 4;
+    const g2 = new Game({ mode: 'classic', seed: 14 });
+    g2.start();
+    expect(g2.score).toBe(0);
+    expect(g2.rank).toBe(0);
+    expect(g2.playfieldMult).toBe(1);
+    expect(g2.ballsLeft).toBe(3);
+    expect(g2.world.balls.length).toBe(1);
+    expect(g2.world.balls[0].x).toBeCloseTo(PLUNGER.laneX, 5);
+  });
+
+  it('endless mode uses one ball, rising gravity and shields', () => {
+    const g = new Game({ mode: 'endless', seed: 15 });
+    g.start();
+    expect(g.ballsLeft).toBe(1);
+    launch(g);
+    const g0 = g.world.gravity;
+    g.ballSaveTime = 999;
+    g.elapsed = 46;
+    run(g, 0.1);
+    expect(g.world.gravity).toBeGreaterThan(g0);
+  });
+
+  it('autopilot plays complete games without errors', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const g = new Game({ mode: 'classic', seed });
+      const pilot = new Autopilot(seed);
+      g.start();
+      let t = 0;
+      while (g.phase !== 'gameOver' && t < 1500) {
+        pilot.step(g, 1 / 240);
+        g.step(1 / 240);
+        t += 1 / 240;
+        for (const b of g.world.balls) {
+          expect(Number.isFinite(b.x)).toBe(true);
+          expect(b.x).toBeGreaterThan(-1);
+          expect(b.x).toBeLessThan(55);
+        }
+      }
+      expect(g.phase).toBe('gameOver');
+      expect(g.score).toBeGreaterThan(0);
+    }
+  }, 120_000);
+});

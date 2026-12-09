@@ -1,0 +1,1297 @@
+/**
+ * Game rules: scoring, missions, ranks, multiball, ball save, tilt, modes.
+ * Pure logic on top of the physics world — no DOM, so it is unit-testable.
+ */
+import { buildTable, RAMPS, PLUNGER, BLACK_HOLE, LANE_X, type TableHandles } from '../table/layout';
+import { BALL_RADIUS, type Ball, type Collider, type SensorEvent, type HitEvent, type FlipperHitEvent } from '../physics/world';
+import {
+  MISSIONS, RANKS, applyGoal, missionDone, goalDone, goalTarget,
+  type GoalKind, type MissionProgress,
+} from './missions';
+import type { Mode, DailyChallenge, GameSummary } from './profile';
+
+export type SfxName =
+  | 'flipperUp' | 'flipperDown' | 'bumper' | 'sling' | 'wall' | 'rubber' | 'drop' | 'dropReset'
+  | 'standup' | 'spinner' | 'rampEnter' | 'rampMade' | 'orbit' | 'lane' | 'laneComplete'
+  | 'holeIn' | 'holeOut' | 'plungerPull' | 'launch' | 'drain' | 'ballSave' | 'missionStart'
+  | 'missionComplete' | 'missionFail' | 'promotion' | 'jackpot' | 'superJackpot' | 'extraBall'
+  | 'multiball' | 'tiltWarn' | 'tilt' | 'nudge' | 'kickback' | 'skillShot' | 'gate' | 'ballBall'
+  | 'combo' | 'lock' | 'flipperHit' | 'rampDrop' | 'bonusTick' | 'gameOver';
+
+export type GameEvent =
+  | { type: 'sfx'; name: SfxName; vol?: number; x?: number; pitch?: number }
+  | { type: 'score'; amount: number; x: number; y: number; label?: string }
+  | { type: 'message'; text: string; sub?: string; time?: number; color?: string; priority?: number }
+  | { type: 'voice'; text: string }
+  | { type: 'fx'; kind: 'bumper' | 'sling' | 'spark' | 'drop' | 'hole' | 'jackpot' | 'kickback' | 'ramp' | 'launch' | 'shockwave' | 'promotion' | 'drain' | 'lane'; x: number; y: number; h?: number; color?: string; power?: number }
+  | { type: 'slowmo'; duration: number; scale?: number }
+  | { type: 'shake'; amount: number; dir?: number }
+  | { type: 'rank'; rank: number }
+  | { type: 'missionStart'; name: string }
+  | { type: 'missionEnd'; name: string; success: boolean }
+  | { type: 'ballLost' }
+  | { type: 'gameOver'; summary: GameSummary }
+  | { type: 'music'; intensity: number }
+  | { type: 'haptic'; ms: number }
+  | { type: 'bonus'; lines: { label: string; value: number }[]; total: number; mult: number };
+
+export type Phase = 'attract' | 'playing' | 'bonus' | 'gameOver';
+
+export interface GameOptions {
+  mode: Mode;
+  daily?: DailyChallenge;
+  campaign?: { rank: number; mission: number; loop: number };
+  seed?: number;
+}
+
+export const SCORE = {
+  bumper: 2_500,
+  sling: 500,
+  drop: 5_000,
+  dropBank: 50_000,
+  standup: 7_500,
+  standupBank: 75_000,
+  satellite: 25_000,
+  spinner: 1_000,
+  ramp: 50_000,
+  orbit: 40_000,
+  blackHole: 25_000,
+  lane: 10_000,
+  laneComplete: 50_000,
+  inlane: 2_000,
+  outlane: 5_000,
+  skillShot: 500_000,
+  jackpot: 1_000_000,
+  superJackpot: 3_000_000,
+  promotion: 100_000,
+  lock: 150_000,
+};
+
+const SKILL_WINDOW = 4;
+
+function rng(seed: number) {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
+export interface Lights {
+  [id: string]: number; // 0 off, 1 on, 2 blinking, 3 fast blink
+}
+
+export class Game {
+  t: TableHandles;
+  opts: GameOptions;
+  phase: Phase = 'attract';
+  listeners: ((e: GameEvent) => void)[] = [];
+  random: () => number;
+
+  // core
+  score = 0;
+  ballNumber = 0;
+  ballsLeft = 0;
+  totalBalls = 3;
+  extraBallsEarned = 0;
+  extraBallLit = false;
+  playfieldMult = 1;
+  bonusMult = 1;
+  bonusCounts = { ramps: 0, orbits: 0, targets: 0, bumpers: 0, missions: 0, spins: 0 };
+  rank = 0;
+  missionIndex = 0;
+  missionLoop = 0;
+  mission: MissionProgress | null = null;
+  missionReady = false;
+  missionCooldown = 0;
+  missionsThisGame = 0;
+  noDrainMissions = 0;
+
+  // table state
+  lanes = [false, false, false];
+  drops = [false, false, false]; // true = down
+  dropResetTimer = 0;
+  standups = [false, false, false];
+  kickbackLit = true;
+  kickbackCooldown = 0;
+  rampsSinceLock = { rampL: false, rampR: false };
+  lockLit = false;
+  locks = 0;
+  multiball = false;
+  jackpotsLit = { rampL: false, rampR: false };
+  superJackpotLit = false;
+  ballSaveTime = 0;
+  ballSaveGrace = 0;
+  shield = 0; // endless mode saves
+  skillLane = -1;
+  skillTimer = 0;
+  comboTimer = 0;
+  combo = 0;
+  maxCombo = 0;
+  spinner = { angle: 0, vel: 0, count: 0 };
+  gateAngle = 0;
+  orbitGateAngle = 0;
+  plungerCharge = 0;
+  plungerHeld = false;
+  autoLaunchQueue = 0;
+  autoLaunchTimer = 0;
+  holeBall: Ball | null = null;
+  holeTimer = 0;
+  holeAnim = 0;
+  /** a ball has left the shooter lane at least once this ball */
+  ballInPlay = false;
+
+  // tilt
+  tiltMeter = 0;
+  tiltWarnings = 0;
+  tilted = false;
+  nudgeCooldown = 0;
+  nudgeOffset = { x: 0, y: 0, vx: 0, vy: 0 };
+
+  // endless
+  elapsed = 0;
+  ballTime = 0;
+  gravityBase: number;
+  endlessLevel = 0;
+
+  // stats for this game
+  gs = {
+    bumpers: 0, slings: 0, ramps: 0, orbits: 0, spins: 0, drops: 0, dropBanks: 0, standups: 0,
+    blackHoles: 0, missions: 0, missionsFailed: 0, multiballs: 0, jackpots: 0, superJackpots: 0,
+    extraBalls: 0, ballSaves: 0, tilts: 0, skillShots: 0, nudges: 0, balls: 0, longestBall: 0,
+    missionIds: [] as string[],
+  };
+
+  lights: Lights = {};
+  rampFlash = { rampL: 0, rampR: 0 };
+  bumperFlash = [0, 0, 0];
+  slingFlash = [0, 0];
+  targetFlash: Record<string, number> = {};
+  promotionGlow = 0;
+  stuck = new Map<number, number>();
+  replayAwarded = false;
+
+  constructor(opts: GameOptions) {
+    this.opts = opts;
+    const g = 205 * (opts.daily?.modifier.gravity ?? 1);
+    this.gravityBase = g;
+    this.t = buildTable(g);
+    this.random = rng(opts.seed ?? (Date.now() & 0xffffffff));
+    const boost = opts.daily?.modifier.flipperBoost ?? 1;
+    for (const f of [this.t.flipL, this.t.flipR]) f.speedUp *= boost;
+    this.t.world.listener = {
+      onHit: (e) => this.onHit(e),
+      onFlipperHit: (e) => this.onFlipperHit(e),
+      onSensor: (e) => this.onSensor(e),
+      onBallBall: (_a, _b, s) => s > 25 && this.emit({ type: 'sfx', name: 'ballBall', vol: Math.min(1, s / 200) }),
+    };
+  }
+
+  on(fn: (e: GameEvent) => void) {
+    this.listeners.push(fn);
+  }
+
+  emit(e: GameEvent) {
+    for (const l of this.listeners) l(e);
+  }
+
+  get world() {
+    return this.t.world;
+  }
+
+  get rankName() {
+    return RANKS[this.rank];
+  }
+
+  get ballsInPlay() {
+    return this.world.balls.filter((b) => b.active).length;
+  }
+
+  // -------------------------------------------------------------------------
+  // lifecycle
+  // -------------------------------------------------------------------------
+
+  start() {
+    const o = this.opts;
+    this.phase = 'playing';
+    this.score = 0;
+    this.totalBalls = o.mode === 'endless' ? 1 : 3;
+    this.ballsLeft = this.totalBalls;
+    this.ballNumber = 0;
+    this.rank = o.mode === 'campaign' ? o.campaign?.rank ?? 0 : 0;
+    this.missionIndex = o.mode === 'campaign' ? o.campaign?.mission ?? 0 : 0;
+    this.missionLoop = o.mode === 'campaign' ? o.campaign?.loop ?? 0 : 0;
+    this.mission = null;
+    this.missionReady = true;
+    this.kickbackLit = true;
+    this.elapsed = 0;
+    this.emit({ type: 'rank', rank: this.rank });
+    const welcome =
+      o.mode === 'campaign' ? `Welcome back, ${RANKS[this.rank]}.` :
+      o.mode === 'endless' ? 'Endless patrol. Survive as long as you can.' :
+      o.mode === 'daily' ? `Daily challenge. ${o.daily?.modifier.name}.` :
+      'Welcome aboard, cadet.';
+    this.emit({ type: 'voice', text: welcome });
+    this.newBall();
+  }
+
+  private newBall() {
+    this.ballNumber++;
+    this.gs.balls++;
+    this.ballTime = 0;
+    this.tilted = false;
+    this.tiltMeter = 0;
+    this.tiltWarnings = 0;
+    this.t.flipL.enabled = this.t.flipR.enabled = true;
+    this.playfieldMult = this.opts.daily?.modifier.startMultiplier ?? 1;
+    this.bonusMult = 1;
+    this.bonusCounts = { ramps: 0, orbits: 0, targets: 0, bumpers: 0, missions: 0, spins: 0 };
+    this.lanes = [false, false, false];
+    this.combo = 0;
+    this.ballInPlay = false;
+    this.ballSaveTime = 0;
+    this.skillLane = Math.floor(this.random() * 3);
+    this.skillTimer = 0;
+    this.feedBall();
+    const label = this.opts.mode === 'endless' ? 'ENDLESS PATROL' : `BALL ${this.ballNumber}`;
+    this.emit({ type: 'message', text: label, sub: 'HOLD LAUNCH TO CHARGE · RELEASE TO FIRE', time: 2.5 });
+    this.emit({ type: 'music', intensity: this.musicIntensity() });
+  }
+
+  /** place a new ball on the plunger */
+  feedBall(): Ball {
+    const b = this.world.createBall(PLUNGER.laneX, PLUNGER.restY + BALL_RADIUS + 0.01);
+    this.world.placeBall(b, PLUNGER.laneX, PLUNGER.restY + BALL_RADIUS + 0.01);
+    return b;
+  }
+
+  /** a ball is waiting on the plunger for the player to launch it (not an auto-launch) */
+  get manualPlunge() {
+    return this.phase === 'playing' && !!this.laneBall() && this.pendingAutoFire.length === 0 && this.autoLaunchQueue === 0 && this.ballsInPlay === 1;
+  }
+
+  ballInLane(b: Ball) {
+    return b.x > 49.6 && b.y < 79 && b.layer === 0;
+  }
+
+  laneBall(): Ball | undefined {
+    return this.world.balls.find((b) => b.active && !b.captured && this.ballInLane(b) && b.y < 14);
+  }
+
+  // -------------------------------------------------------------------------
+  // input
+  // -------------------------------------------------------------------------
+
+  setFlipper(side: 'L' | 'R', pressed: boolean) {
+    const f = side === 'L' ? this.t.flipL : this.t.flipR;
+    if (f.pressed === pressed) return;
+    f.pressed = pressed;
+    if (this.phase !== 'playing' || this.tilted) return;
+    this.emit({ type: 'sfx', name: pressed ? 'flipperUp' : 'flipperDown', x: side === 'L' ? -0.4 : 0.4 });
+    if (pressed) {
+      this.emit({ type: 'haptic', ms: 12 });
+      // lane change: rotate lit NAV lanes (classic rule)
+      if (this.lanes.some((l) => l) && !this.lanes.every((l) => l)) {
+        this.lanes = side === 'L' ? [this.lanes[1], this.lanes[2], this.lanes[0]] : [this.lanes[2], this.lanes[0], this.lanes[1]];
+      }
+    }
+  }
+
+  setPlunger(charging: boolean, amount?: number) {
+    if (this.phase !== 'playing') return;
+    if (charging) {
+      if (!this.plungerHeld) this.emit({ type: 'sfx', name: 'plungerPull' });
+      this.plungerHeld = true;
+      if (amount !== undefined) this.plungerCharge = Math.max(0, Math.min(1, amount));
+    } else if (this.plungerHeld) {
+      this.plungerHeld = false;
+      this.release(this.plungerCharge);
+    }
+  }
+
+  private release(charge: number) {
+    const pl = this.world.plunger!;
+    const speed = 70 + charge * 270;
+    pl.vy = speed;
+    this.plungerCharge = 0;
+    if (charge > 0.1) {
+      this.emit({ type: 'sfx', name: 'launch', vol: 0.4 + charge * 0.6 });
+      if (this.laneBall()) this.emit({ type: 'fx', kind: 'launch', x: PLUNGER.laneX, y: 8, power: charge });
+    }
+  }
+
+  nudge(dir: -1 | 1 | 0) {
+    if (this.phase !== 'playing' || this.nudgeCooldown > 0) return;
+    this.nudgeCooldown = 0.35;
+    this.gs.nudges++;
+    const ix = dir * 26, iy = 14;
+    for (const b of this.world.balls) {
+      if (!b.active || b.captured || this.ballInLane(b)) continue;
+      b.vx += ix * (0.7 + this.random() * 0.3);
+      b.vy += iy * (0.7 + this.random() * 0.3);
+    }
+    this.nudgeOffset.vx += -dir * 14;
+    this.nudgeOffset.vy += 10;
+    this.emit({ type: 'sfx', name: 'nudge' });
+    this.emit({ type: 'shake', amount: 0.6, dir });
+    this.emit({ type: 'haptic', ms: 30 });
+    if (this.tilted) return;
+    this.tiltMeter += 0.42;
+    if (this.tiltMeter > 1) {
+      this.tiltWarnings++;
+      this.tiltMeter = 0.55;
+      if (this.tiltWarnings >= 3) this.doTilt();
+      else {
+        this.emit({ type: 'message', text: 'DANGER', sub: `TILT WARNING ${this.tiltWarnings}/2`, time: 1.5, color: '#ff3b5c', priority: 2 });
+        this.emit({ type: 'sfx', name: 'tiltWarn' });
+        this.emit({ type: 'voice', text: 'Danger.' });
+      }
+    }
+  }
+
+  private doTilt() {
+    this.tilted = true;
+    this.gs.tilts++;
+    this.t.flipL.enabled = this.t.flipR.enabled = false;
+    this.t.flipL.pressed = this.t.flipR.pressed = false;
+    this.ballSaveTime = 0;
+    this.shield = 0;
+    this.kickbackLit = false;
+    this.emit({ type: 'message', text: 'TILT', sub: 'FLIPPERS DISABLED', time: 4, color: '#ff3b5c', priority: 3 });
+    this.emit({ type: 'sfx', name: 'tilt' });
+    this.emit({ type: 'voice', text: 'Tilt.' });
+    this.emit({ type: 'music', intensity: 0 });
+    if (this.mission) this.failMission('TILT');
+  }
+
+  // -------------------------------------------------------------------------
+  // scoring helpers
+  // -------------------------------------------------------------------------
+
+  addScore(base: number, x: number, y: number, label?: string) {
+    if (this.tilted || this.phase !== 'playing') return 0;
+    const amount = Math.round(base * this.playfieldMult * (this.multiball ? 2 : 1));
+    this.score += amount;
+    if (amount >= 1000) this.emit({ type: 'score', amount, x, y, label });
+    if (!this.replayAwarded && this.opts.mode !== 'endless' && this.score >= 5_000_000) {
+      this.replayAwarded = true;
+      this.awardExtraBall('REPLAY');
+    }
+    return amount;
+  }
+
+  private comboShot(x: number, y: number) {
+    if (this.comboTimer > 0) {
+      this.combo++;
+      this.maxCombo = Math.max(this.maxCombo, this.combo);
+      if (this.combo >= 2) {
+        this.addScore(25_000 * this.combo, x, y, `COMBO x${this.combo}`);
+        this.emit({ type: 'sfx', name: 'combo', pitch: 1 + this.combo * 0.08 });
+        if (this.combo === 3) this.emit({ type: 'voice', text: 'Combo!' });
+        if (this.combo >= 4) this.slowmo(0.7);
+      }
+    } else this.combo = 1;
+    this.comboTimer = 4;
+  }
+
+  slowmo(duration: number) {
+    this.emit({ type: 'slowmo', duration });
+  }
+
+  private missionEvent(kind: GoalKind, n = 1) {
+    if (!this.mission || this.tilted) return;
+    const m = this.mission;
+    const before = m.def.goals.map((_, i) => goalDone(m, i));
+    if (applyGoal(m, kind, n)) {
+      const idx = m.def.goals.findIndex((_, i) => !before[i] && goalDone(m, i));
+      if (missionDone(m)) this.completeMission();
+      else if (idx >= 0) {
+        this.emit({ type: 'message', text: m.def.goals[idx].label.toUpperCase(), sub: 'OBJECTIVE COMPLETE', time: 1.6, color: m.def.color });
+        this.emit({ type: 'sfx', name: 'laneComplete' });
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // physics callbacks
+  // -------------------------------------------------------------------------
+
+  private onFlipperHit(e: FlipperHitEvent) {
+    if (e.speed > 25) this.emit({ type: 'sfx', name: 'flipperHit', vol: Math.min(1, e.speed / 250), x: e.ball.x / 27 - 1 });
+  }
+
+  private onHit(e: HitEvent) {
+    const c = e.collider;
+    const b = e.ball;
+    const pan = b.x / 27 - 1;
+    switch (c.tag) {
+      case 'bumper': {
+        const i = +c.id.slice(-1);
+        this.bumperFlash[i] = 1;
+        this.gs.bumpers++;
+        this.bonusCounts.bumpers++;
+        this.addScore(SCORE.bumper * (this.opts.daily?.modifier.bumperMult ?? 1), (c as { x: number }).x, (c as { y: number }).y);
+        this.emit({ type: 'sfx', name: 'bumper', vol: 1, x: pan, pitch: 0.9 + i * 0.08 });
+        this.emit({ type: 'fx', kind: 'bumper', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, color: '#29e3ff' });
+        this.emit({ type: 'haptic', ms: 18 });
+        this.missionEvent('bumper');
+        break;
+      }
+      case 'sling':
+        if (e.kicked) {
+          const i = c.id === 'slingL' ? 0 : 1;
+          this.slingFlash[i] = 1;
+          this.gs.slings++;
+          this.addScore(SCORE.sling, b.x, b.y);
+          this.emit({ type: 'sfx', name: 'sling', x: pan });
+          this.emit({ type: 'fx', kind: 'sling', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, color: '#ff3df2' });
+          this.missionEvent('sling');
+        } else this.emit({ type: 'sfx', name: 'rubber', vol: Math.min(1, e.speed / 150), x: pan });
+        break;
+      case 'drop':
+        this.hitDrop(c, b);
+        break;
+      case 'standup': {
+        const i = +c.id.slice(-1);
+        this.targetFlash[c.id] = 1;
+        this.gs.standups++;
+        this.bonusCounts.targets++;
+        this.addScore(SCORE.standup, b.x, b.y);
+        this.emit({ type: 'sfx', name: 'standup', x: pan });
+        this.emit({ type: 'fx', kind: 'spark', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, color: '#5affc8' });
+        this.missionEvent('standup');
+        if (!this.standups[i]) {
+          this.standups[i] = true;
+          if (this.standups.every((s) => s)) {
+            this.standups = [false, false, false];
+            this.addScore(SCORE.standupBank, 10, 62, 'TARGET BANK');
+            this.emit({ type: 'message', text: 'TARGET PRACTICE', sub: 'BANK COMPLETE · BONUS X+1', time: 2, color: '#5affc8' });
+            this.bonusMult = Math.min(10, this.bonusMult + 1);
+            this.emit({ type: 'sfx', name: 'laneComplete' });
+            this.missionEvent('standupBank');
+          }
+        }
+        break;
+      }
+      case 'satellite':
+        this.targetFlash['satellite'] = 1;
+        this.addScore(SCORE.satellite, b.x, b.y);
+        this.emit({ type: 'sfx', name: 'standup', x: pan, pitch: 1.3 });
+        this.emit({ type: 'fx', kind: 'spark', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, color: '#8cff5a' });
+        this.missionEvent('satellite');
+        break;
+      case 'gate':
+        break;
+      case 'post':
+      case 'rubber':
+      case 'slingBody':
+        if (e.speed > 20) this.emit({ type: 'sfx', name: 'rubber', vol: Math.min(1, e.speed / 180), x: pan });
+        break;
+      default:
+        if (e.speed > 18) {
+          this.emit({ type: 'sfx', name: b.layer > 0 ? 'rampDrop' : 'wall', vol: Math.min(1, e.speed / 260), x: pan });
+          if (e.speed > 140) this.emit({ type: 'fx', kind: 'spark', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, h: this.world.rampInfo(b).h, color: '#ffd28a', power: e.speed / 300 });
+        }
+    }
+  }
+
+  private hitDrop(c: Collider, b: Ball) {
+    const i = +c.id.slice(-1);
+    if (this.drops[i]) return;
+    this.drops[i] = true;
+    c.enabled = false;
+    this.gs.drops++;
+    this.bonusCounts.targets++;
+    this.addScore(SCORE.drop, b.x, b.y);
+    this.emit({ type: 'sfx', name: 'drop', x: b.x / 27 - 1 });
+    this.emit({ type: 'fx', kind: 'drop', x: (c as { ax: number }).ax, y: (c as { ay: number }).ay, color: '#ff7a2f' });
+    this.missionEvent('drop');
+    if (this.drops.every((d) => d)) {
+      this.gs.dropBanks++;
+      this.addScore(SCORE.dropBank, 44, 44, 'ASTEROID FIELD');
+      this.kickbackLit = true;
+      this.emit({ type: 'message', text: 'ASTEROIDS DESTROYED', sub: 'KICKBACK ARMED', time: 2, color: '#ff7a2f' });
+      this.emit({ type: 'sfx', name: 'laneComplete' });
+      this.emit({ type: 'fx', kind: 'shockwave', x: 46, y: 43, color: '#ff7a2f' });
+      this.dropResetTimer = 1.6;
+      this.missionEvent('dropBank');
+    }
+  }
+
+  private resetDrops() {
+    // never raise a target into a ball
+    for (let i = 0; i < 3; i++) {
+      const c = this.t.drops[i];
+      for (const b of this.world.balls) {
+        const d = Math.hypot(b.x - (c.ax + c.bx) / 2, b.y - (c.ay + c.by) / 2);
+        if (d < 4) return false;
+      }
+    }
+    this.drops = [false, false, false];
+    for (const c of this.t.drops) c.enabled = true;
+    this.emit({ type: 'sfx', name: 'dropReset' });
+    return true;
+  }
+
+  private onSensor(e: SensorEvent) {
+    const s = e.sensor;
+    const b = e.ball;
+    const id = s.id;
+    // ramp layer transitions (physical: the ball climbs onto / drops off the ramp)
+    if (id === 'rampLEnter' || id === 'rampREnter') {
+      const r = RAMPS.find((r) => id.startsWith(r.id))!;
+      b.layer = e.dir > 0 ? r.layer : 0;
+      if (e.dir > 0) this.emit({ type: 'sfx', name: 'rampEnter', x: b.x / 27 - 1 });
+      return;
+    }
+    if (id === 'rampLExit' || id === 'rampRExit') {
+      if (e.dir > 0) {
+        b.layer = 0;
+        this.rampMade(id === 'rampLExit' ? 'rampL' : 'rampR', b);
+      }
+      return;
+    }
+    if (id === 'drain') {
+      if (e.dir > 0) this.drain(b);
+      return;
+    }
+    if (this.phase !== 'playing') return;
+    switch (id) {
+      case 'plungeExit':
+        if (e.dir > 0) {
+          if (!this.ballInPlay) {
+            this.ballInPlay = true;
+            const save = this.opts.daily?.modifier.ballSave ?? 10;
+            if (!this.multiball) this.ballSaveTime = Math.max(this.ballSaveTime, save);
+            this.skillTimer = SKILL_WINDOW;
+          }
+        }
+        break;
+      case 'lane0':
+      case 'lane1':
+      case 'lane2': {
+        const i = +id.slice(-1);
+        this.emit({ type: 'sfx', name: 'lane', x: LANE_X[i] / 27 - 1 });
+        this.emit({ type: 'fx', kind: 'lane', x: LANE_X[i], y: 94.5, color: '#4cc9ff' });
+        if (this.skillTimer > 0 && i === this.skillLane) {
+          this.skillTimer = 0;
+          this.gs.skillShots++;
+          this.addScore(SCORE.skillShot, LANE_X[i], 95, 'SKILL SHOT');
+          this.emit({ type: 'message', text: 'SKILL SHOT', sub: '500,000', time: 2.2, color: '#ffcf3a', priority: 2 });
+          this.emit({ type: 'sfx', name: 'skillShot' });
+          this.emit({ type: 'voice', text: 'Skill shot!' });
+          this.slowmo(0.9);
+        }
+        this.skillTimer = 0;
+        this.addScore(SCORE.lane, LANE_X[i], 94);
+        this.missionEvent('lane');
+        if (!this.lanes[i]) {
+          this.lanes[i] = true;
+          if (this.lanes.every((l) => l)) {
+            this.lanes = [false, false, false];
+            this.addScore(SCORE.laneComplete, 25, 92, 'NAV LANES');
+            if (this.playfieldMult < 5) {
+              this.playfieldMult++;
+              this.emit({ type: 'message', text: `${this.playfieldMult}X MULTIPLIER`, sub: 'NAV LANES COMPLETE', time: 2, color: '#ffcf3a' });
+              this.emit({ type: 'voice', text: `Multiplier ${this.playfieldMult} x.` });
+            } else {
+              this.emit({ type: 'message', text: 'NAV LANES', sub: 'MAX MULTIPLIER', time: 1.5, color: '#ffcf3a' });
+            }
+            this.emit({ type: 'sfx', name: 'laneComplete' });
+          }
+        }
+        break;
+      }
+      case 'inlaneL':
+      case 'inlaneR':
+        if (e.dir > 0) {
+          this.addScore(SCORE.inlane, b.x, b.y);
+          this.emit({ type: 'sfx', name: 'lane', vol: 0.5, x: b.x / 27 - 1, pitch: 0.8 });
+        }
+        break;
+      case 'outlaneL':
+      case 'outlaneR':
+        this.addScore(SCORE.outlane, b.x, b.y);
+        this.emit({ type: 'sfx', name: 'lane', vol: 0.5, x: b.x / 27 - 1, pitch: 0.6 });
+        break;
+      case 'kickback':
+        if (b.vy < 0 && this.kickbackLit && this.kickbackCooldown <= 0 && !this.tilted) {
+          this.kickbackLit = false;
+          this.kickbackCooldown = 1;
+          b.vx = 4;
+          b.vy = 275;
+          b.spin = 0;
+          this.emit({ type: 'sfx', name: 'kickback' });
+          this.emit({ type: 'fx', kind: 'kickback', x: b.x, y: b.y, color: '#ffcf3a' });
+          this.emit({ type: 'message', text: 'KICKBACK', sub: 'BALL SAVED', time: 1.4, color: '#ffcf3a' });
+          this.emit({ type: 'shake', amount: 0.4 });
+        }
+        break;
+      case 'spinner': {
+        const v = Math.min(80, e.speed * 0.22);
+        this.spinner.vel = Math.max(this.spinner.vel, v) * (e.dir > 0 ? 1 : -1);
+        break;
+      }
+      case 'orbitL':
+        if (e.dir > 0) b.orbitArmed = this.world.time;
+        break;
+      case 'orbitR':
+        if (e.dir < 0 && b.orbitArmed !== undefined && this.world.time - b.orbitArmed < 3) {
+          b.orbitArmed = undefined;
+          this.orbitMade(b);
+        }
+        break;
+      case 'blackHole':
+        this.enterHole(b, e.speed);
+        break;
+    }
+  }
+
+  private rampMade(id: 'rampL' | 'rampR', b: Ball) {
+    if (this.tilted) return;
+    this.rampFlash[id] = 1;
+    this.gs.ramps++;
+    this.bonusCounts.ramps++;
+    const name = id === 'rampL' ? 'HYPERSPACE' : 'WORMHOLE';
+    const color = id === 'rampL' ? RAMPS[0].color : RAMPS[1].color;
+    this.addScore(SCORE.ramp * (this.opts.daily?.modifier.rampMult ?? 1), b.x, b.y, name);
+    this.emit({ type: 'sfx', name: 'rampMade', x: b.x / 27 - 1, pitch: id === 'rampL' ? 1 : 1.12 });
+    this.emit({ type: 'fx', kind: 'ramp', x: b.x, y: b.y, h: 2, color });
+    this.comboShot(b.x, b.y);
+    if (this.multiball && this.jackpotsLit[id]) {
+      this.jackpotsLit[id] = false;
+      this.gs.jackpots++;
+      this.addScore(SCORE.jackpot, b.x, b.y, 'JACKPOT');
+      this.emit({ type: 'message', text: 'JACKPOT', sub: '1,000,000', time: 2.2, color: '#ff3df2', priority: 2 });
+      this.emit({ type: 'sfx', name: 'jackpot' });
+      this.emit({ type: 'voice', text: 'Jackpot!' });
+      this.emit({ type: 'fx', kind: 'jackpot', x: b.x, y: b.y, color: '#ff3df2' });
+      this.slowmo(0.8);
+      this.missionEvent('jackpot');
+      if (!this.jackpotsLit.rampL && !this.jackpotsLit.rampR) {
+        this.superJackpotLit = true;
+        this.emit({ type: 'message', text: 'SUPER JACKPOT LIT', sub: 'SHOOT THE BLACK HOLE', time: 2.5, color: '#ffcf3a' });
+      }
+    } else {
+      this.emit({ type: 'message', text: name, sub: `${this.gs.ramps} RAMP${this.gs.ramps === 1 ? '' : 'S'}`, time: 1.2, color });
+    }
+    // lock lighting: both ramps
+    if (!this.multiball && !this.lockLit) {
+      this.rampsSinceLock[id] = true;
+      if (this.rampsSinceLock.rampL && this.rampsSinceLock.rampR) {
+        this.lockLit = true;
+        this.rampsSinceLock = { rampL: false, rampR: false };
+        this.emit({ type: 'message', text: 'LOCK IS LIT', sub: 'SHOOT THE BLACK HOLE', time: 2, color: '#5affc8' });
+        this.emit({ type: 'voice', text: 'Lock is lit.' });
+      }
+    }
+    this.missionEvent(id);
+  }
+
+  private orbitMade(b: Ball) {
+    this.gs.orbits++;
+    this.bonusCounts.orbits++;
+    this.addScore(SCORE.orbit, b.x, b.y, 'ORBIT');
+    this.emit({ type: 'sfx', name: 'orbit' });
+    this.emit({ type: 'message', text: 'ORBIT', sub: 'SATELLITE SWEEP', time: 1.2, color: '#8cff5a' });
+    this.comboShot(b.x, b.y);
+    this.missionEvent('orbit');
+  }
+
+  // -------------------------------------------------------------------------
+  // black hole saucer
+  // -------------------------------------------------------------------------
+
+  private enterHole(b: Ball, speed: number) {
+    if (this.holeBall) {
+      return; // occupied: the ball rolls over the kicked-up ball's lip
+    }
+    if (speed > 290) {
+      // lip-out: too fast to drop in
+      this.emit({ type: 'sfx', name: 'rubber', vol: 0.5 });
+      return;
+    }
+    b.captured = true;
+    b.vx = b.vy = 0;
+    this.holeBall = b;
+    this.holeAnim = 0;
+    this.gs.blackHoles++;
+    this.emit({ type: 'sfx', name: 'holeIn' });
+    this.emit({ type: 'fx', kind: 'hole', x: BLACK_HOLE.x, y: BLACK_HOLE.y, color: '#b06bff' });
+    this.addScore(SCORE.blackHole, BLACK_HOLE.x, BLACK_HOLE.y, 'BLACK HOLE');
+    let hold = 1.1;
+    if (this.tilted) {
+      this.holeTimer = hold;
+      return;
+    }
+    this.comboShot(b.x, b.y);
+    if (this.superJackpotLit && this.multiball) {
+      this.superJackpotLit = false;
+      this.gs.superJackpots++;
+      this.addScore(SCORE.superJackpot, BLACK_HOLE.x, BLACK_HOLE.y, 'SUPER JACKPOT');
+      this.emit({ type: 'message', text: 'SUPER JACKPOT', sub: '3,000,000', time: 3, color: '#ffcf3a', priority: 3 });
+      this.emit({ type: 'sfx', name: 'superJackpot' });
+      this.emit({ type: 'voice', text: 'Super jackpot!' });
+      this.emit({ type: 'fx', kind: 'jackpot', x: BLACK_HOLE.x, y: BLACK_HOLE.y, color: '#ffcf3a' });
+      this.slowmo(1.2);
+      this.jackpotsLit = { rampL: true, rampR: true };
+      hold = 2;
+    }
+    if (this.extraBallLit) {
+      this.extraBallLit = false;
+      this.awardExtraBall('EXTRA BALL');
+      hold = Math.max(hold, 2);
+    }
+    if (this.missionReady && !this.mission && this.missionCooldown <= 0) {
+      this.startMission();
+      hold = Math.max(hold, 2.2);
+    } else if (this.lockLit && !this.multiball) {
+      this.lockLit = false;
+      this.locks++;
+      this.addScore(SCORE.lock, BLACK_HOLE.x, BLACK_HOLE.y, `LOCK ${this.locks}`);
+      this.emit({ type: 'sfx', name: 'lock' });
+      if (this.locks >= 2) {
+        this.locks = 0;
+        hold = Math.max(hold, 1.8);
+        this.startMultiball(3, 'MULTIBALL');
+      } else {
+        this.emit({ type: 'message', text: `BALL ${this.locks} LOCKED`, sub: 'LIGHT LOCK AGAIN FOR MULTIBALL', time: 2, color: '#5affc8' });
+        this.emit({ type: 'voice', text: 'Ball locked.' });
+        hold = Math.max(hold, 1.6);
+      }
+    }
+    this.missionEvent('blackHole');
+    this.holeTimer = hold;
+  }
+
+  private ejectHole() {
+    const b = this.holeBall;
+    if (!b) return;
+    this.holeBall = null;
+    b.captured = false;
+    b.sink = 0;
+    this.world.placeBall(b, BLACK_HOLE.x, BLACK_HOLE.y);
+    // kick toward the left flipper with a little variation
+    const a = (-118 + (this.random() - 0.5) * 16) * (Math.PI / 180);
+    const sp = 150 + this.random() * 30;
+    b.vx = Math.cos(a) * sp;
+    b.vy = Math.sin(a) * sp;
+    b.layer = 0;
+    this.emit({ type: 'sfx', name: 'holeOut' });
+    this.emit({ type: 'fx', kind: 'shockwave', x: BLACK_HOLE.x, y: BLACK_HOLE.y, color: '#b06bff' });
+    this.emit({ type: 'shake', amount: 0.3 });
+  }
+
+  // -------------------------------------------------------------------------
+  // missions & ranks
+  // -------------------------------------------------------------------------
+
+  get nextMissionDef() {
+    return MISSIONS[this.missionIndex % MISSIONS.length];
+  }
+
+  private startMission() {
+    const def = this.nextMissionDef;
+    const loopDifficulty = 1 + this.missionLoop * 0.5;
+    const campaignHard = this.opts.mode === 'campaign' ? 1 + this.missionLoop * 0.25 : 1;
+    this.mission = {
+      def,
+      counts: def.goals.map(() => 0),
+      timeLeft: def.time / campaignHard,
+      difficulty: loopDifficulty,
+    };
+    this.missionReady = false;
+    this.emit({ type: 'missionStart', name: def.name });
+    this.emit({ type: 'message', text: def.name.toUpperCase(), sub: def.brief, time: 3.2, color: def.color, priority: 2 });
+    this.emit({ type: 'voice', text: def.voice });
+    this.emit({ type: 'sfx', name: 'missionStart' });
+    this.emit({ type: 'music', intensity: this.musicIntensity() });
+    if (def.multiball) this.startMultiball(def.multiball, def.name.toUpperCase());
+  }
+
+  private completeMission() {
+    const m = this.mission!;
+    const def = m.def;
+    this.mission = null;
+    this.missionsThisGame++;
+    this.gs.missions++;
+    this.gs.missionIds.push(def.id);
+    this.bonusCounts.missions++;
+    this.noDrainMissions++;
+    const reward = def.reward * (1 + this.missionLoop * 0.5);
+    this.addScore(reward, BLACK_HOLE.x, BLACK_HOLE.y, 'MISSION COMPLETE');
+    this.emit({ type: 'missionEnd', name: def.name, success: true });
+    this.emit({ type: 'sfx', name: 'missionComplete' });
+    this.emit({ type: 'fx', kind: 'promotion', x: 25, y: 50, color: def.color, power: 1 + Math.min(this.rank + 1, 8) * 0.25 + this.missionLoop * 0.5 });
+    this.slowmo(1.3);
+    this.missionIndex++;
+    if (this.missionIndex % MISSIONS.length === 0) {
+      this.missionLoop++;
+      if (this.opts.mode === 'campaign' || this.missionLoop === 1) {
+        this.emit({ type: 'message', text: 'ALL MISSIONS COMPLETE', sub: 'THE GALAXY IS SAFE · ELITE MISSIONS UNLOCKED', time: 4, color: '#ffcf3a', priority: 3 });
+      }
+    }
+    // promotion
+    if (this.rank < RANKS.length - 1) {
+      this.rank++;
+      this.addScore(SCORE.promotion * this.rank, 25, 40, 'PROMOTION');
+      this.promotionGlow = 1;
+      this.emit({ type: 'rank', rank: this.rank });
+      this.emit({ type: 'message', text: `PROMOTED`, sub: RANKS[this.rank].toUpperCase(), time: 3, color: '#ffcf3a', priority: 3 });
+      this.emit({ type: 'voice', text: `Mission complete. You have been promoted to ${RANKS[this.rank]}.` });
+      this.emit({ type: 'sfx', name: 'promotion' });
+      if ([2, 5, 7].includes(this.rank)) {
+        this.extraBallLit = true;
+        this.emit({ type: 'message', text: 'EXTRA BALL LIT', sub: 'SHOOT THE BLACK HOLE', time: 2.5, color: '#ffcf3a', priority: 2 });
+      }
+    } else {
+      this.emit({ type: 'message', text: 'MISSION COMPLETE', sub: `+${Math.round(reward).toLocaleString('en-US')}`, time: 3, color: def.color, priority: 3 });
+      this.emit({ type: 'voice', text: 'Mission complete. Outstanding work, admiral.' });
+    }
+    // endless: completing missions recharges the shield
+    if (this.opts.mode === 'endless') {
+      this.shield = Math.min(3, this.shield + 1);
+      this.ballSaveTime = Math.max(this.ballSaveTime, 8);
+    }
+    this.missionCooldown = 3;
+    this.emit({ type: 'music', intensity: this.musicIntensity() });
+  }
+
+  private failMission(reason = 'TIME UP') {
+    const def = this.mission!.def;
+    this.mission = null;
+    this.gs.missionsFailed++;
+    this.emit({ type: 'missionEnd', name: def.name, success: false });
+    this.emit({ type: 'message', text: 'MISSION FAILED', sub: reason, time: 2.5, color: '#ff3b5c', priority: 2 });
+    this.emit({ type: 'sfx', name: 'missionFail' });
+    if (!this.tilted) this.emit({ type: 'voice', text: 'Mission failed. Regroup and try again.' });
+    this.missionCooldown = 3;
+    this.emit({ type: 'music', intensity: this.musicIntensity() });
+  }
+
+  private awardExtraBall(text: string) {
+    if (this.opts.mode === 'endless') {
+      this.shield = Math.min(3, this.shield + 1);
+      this.emit({ type: 'message', text: 'SHIELD CHARGED', sub: 'NEXT DRAIN IS SAVED', time: 2, color: '#5affc8' });
+      return;
+    }
+    if (this.extraBallsEarned >= 3) {
+      this.addScore(1_000_000, 25, 52, text);
+      return;
+    }
+    this.extraBallsEarned++;
+    this.gs.extraBalls++;
+    this.ballsLeft++;
+    this.emit({ type: 'message', text, sub: 'SHOOT AGAIN', time: 2.5, color: '#ffcf3a', priority: 3 });
+    this.emit({ type: 'voice', text: 'Extra ball!' });
+    this.emit({ type: 'sfx', name: 'extraBall' });
+  }
+
+  // -------------------------------------------------------------------------
+  // multiball
+  // -------------------------------------------------------------------------
+
+  startMultiball(total: number, title: string) {
+    const extra = Math.max(0, total - this.ballsInPlay - this.autoLaunchQueue);
+    this.multiball = true;
+    this.gs.multiballs++;
+    this.jackpotsLit = { rampL: true, rampR: true };
+    this.superJackpotLit = false;
+    this.lockLit = false;
+    this.autoLaunchQueue += extra;
+    this.autoLaunchTimer = 0.9;
+    this.ballSaveTime = Math.max(this.ballSaveTime, 15);
+    this.emit({ type: 'message', text: title, sub: 'JACKPOTS LIT ON BOTH RAMPS', time: 3, color: '#ff3df2', priority: 3 });
+    this.emit({ type: 'voice', text: 'Multiball!' });
+    this.emit({ type: 'sfx', name: 'multiball' });
+    this.slowmo(0.8);
+    this.emit({ type: 'music', intensity: 3 });
+  }
+
+  private endMultiball() {
+    this.multiball = false;
+    this.jackpotsLit = { rampL: false, rampR: false };
+    this.superJackpotLit = false;
+    this.emit({ type: 'music', intensity: this.musicIntensity() });
+  }
+
+  musicIntensity() {
+    if (this.tilted) return 0;
+    if (this.multiball) return 3;
+    if (this.mission) return this.mission.def.rank >= 5 ? 2.5 : 2;
+    return 1;
+  }
+
+  // -------------------------------------------------------------------------
+  // drain
+  // -------------------------------------------------------------------------
+
+  private drain(b: Ball) {
+    if (!b.active) return;
+    this.world.removeBall(b);
+    this.stuck.delete(b.id);
+    if (this.phase !== 'playing') return;
+    this.emit({ type: 'sfx', name: 'drain' });
+    this.emit({ type: 'fx', kind: 'drain', x: b.x, y: 2, color: '#ff3b5c' });
+    const saved = !this.tilted && (this.ballSaveTime > 0 || this.ballSaveGrace > 0);
+    if (saved) {
+      this.gs.ballSaves++;
+      this.autoLaunchQueue++;
+      this.autoLaunchTimer = Math.min(this.autoLaunchTimer || 0.8, 0.8);
+      this.emit({ type: 'message', text: 'BALL SAVED', sub: 'STAND BY FOR RELAUNCH', time: 1.6, color: '#5affc8', priority: 2 });
+      this.emit({ type: 'sfx', name: 'ballSave' });
+      if (!this.multiball) this.emit({ type: 'voice', text: 'Ball saved.' });
+      return;
+    }
+    // balls still on the table (a ball held in the black hole counts) + queued relaunches
+    const live = this.ballsInPlay + this.autoLaunchQueue;
+    if (live >= 2) return;
+    if (live === 1) {
+      if (this.multiball) this.endMultiball();
+      return;
+    }
+    if (this.shield > 0 && !this.tilted) {
+      this.shield--;
+      this.autoLaunchQueue++;
+      this.autoLaunchTimer = 0.8;
+      this.ballSaveTime = 6;
+      this.emit({ type: 'message', text: 'SHIELD ABSORBED', sub: `${this.shield} SHIELD${this.shield === 1 ? '' : 'S'} LEFT`, time: 2, color: '#5affc8', priority: 2 });
+      this.emit({ type: 'sfx', name: 'ballSave' });
+      return;
+    }
+    this.endBall();
+  }
+
+  private endBall() {
+    if (this.multiball) this.endMultiball();
+    this.noDrainMissions = 0;
+    this.gs.longestBall = Math.max(this.gs.longestBall, this.ballTime);
+    if (this.mission) this.failMission('BALL LOST');
+    this.emit({ type: 'ballLost' });
+    this.emit({ type: 'music', intensity: 0.5 });
+    this.ballsLeft--;
+    // end-of-ball bonus
+    const c = this.bonusCounts;
+    const lines = this.tilted
+      ? [{ label: 'TILT — NO BONUS', value: 0 }]
+      : [
+        { label: 'RAMPS', value: c.ramps * 15_000 },
+        { label: 'ORBITS', value: c.orbits * 12_000 },
+        { label: 'TARGETS', value: c.targets * 3_000 },
+        { label: 'FIGHTERS', value: c.bumpers * 500 },
+        { label: 'MISSIONS', value: c.missions * 100_000 },
+        { label: 'RANK', value: (this.rank + 1) * 20_000 },
+      ];
+    const subtotal = lines.reduce((a, l) => a + l.value, 0);
+    const total = subtotal * this.bonusMult;
+    this.score += total;
+    this.phase = 'bonus';
+    this.emit({ type: 'bonus', lines, total, mult: this.bonusMult });
+    this.bonusTimer = 2.8;
+  }
+
+  bonusTimer = 0;
+
+  private afterBonus() {
+    if (this.ballsLeft > 0) {
+      this.phase = 'playing';
+      if (this.extraBallsEarned > 0 && this.ballsLeft > this.totalBalls - this.ballNumber) {
+        this.emit({ type: 'message', text: 'SHOOT AGAIN', time: 2, color: '#ff3b5c' });
+      }
+      this.newBall();
+    } else this.gameOver();
+  }
+
+  gameOver() {
+    this.phase = 'gameOver';
+    this.multiball = false;
+    this.t.flipL.pressed = this.t.flipR.pressed = false;
+    this.emit({ type: 'music', intensity: 0 });
+    this.emit({ type: 'sfx', name: 'gameOver' });
+    this.emit({ type: 'voice', text: this.rank >= 8 ? 'Game over, Fleet Admiral. The galaxy salutes you.' : `Game over. Final rank: ${RANKS[this.rank]}.` });
+    this.emit({ type: 'gameOver', summary: this.summary() });
+  }
+
+  summary(): GameSummary {
+    return {
+      mode: this.opts.mode,
+      score: this.score,
+      rank: this.rank,
+      missions: this.gs.missions,
+      maxCombo: this.maxCombo,
+      multiballs: this.gs.multiballs,
+      jackpots: this.gs.jackpots,
+      superJackpots: this.gs.superJackpots,
+      skillShots: this.gs.skillShots,
+      tilted: this.gs.tilts > 0,
+      duration: this.elapsed,
+      extraBalls: this.gs.extraBalls,
+      bumpers: this.gs.bumpers,
+      ramps: this.gs.ramps,
+      dailyGoalMet: false,
+      campaignComplete: this.opts.mode === 'campaign' && this.missionLoop > (this.opts.campaign?.loop ?? 0),
+      noDrainMissions: this.noDrainMissions,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // per-step update (called at the fixed physics rate)
+  // -------------------------------------------------------------------------
+
+  step(dt: number) {
+    const w = this.world;
+    // plunger pull
+    if (w.plunger && w.plunger.vy === 0) {
+      if (this.plungerHeld) {
+        if (this.plungerCharge < 1 && this.keyboardCharging) this.plungerCharge = Math.min(1, this.plungerCharge + dt * 0.9);
+        w.plunger.y = w.plunger.restY - PLUNGER_PULL * this.plungerCharge;
+      } else if (w.plunger.y < w.plunger.restY) {
+        w.plunger.y = w.plunger.restY;
+      }
+    }
+    w.step(dt);
+    if (this.phase === 'attract') return;
+    if (this.phase === 'bonus') {
+      this.bonusTimer -= dt;
+      if (this.bonusTimer <= 0) this.afterBonus();
+      return;
+    }
+    if (this.phase !== 'playing') return;
+
+    this.elapsed += dt;
+    this.ballTime += dt;
+    const lane = this.laneBall();
+    const inShooter = !!lane && this.world.balls.filter((b) => b.active).length === 1;
+
+    // timers
+    if (!inShooter) {
+      if (this.ballSaveTime > 0) {
+        this.ballSaveTime -= dt;
+        if (this.ballSaveTime <= 0) this.ballSaveGrace = 1.0; // short grace after the light goes out
+      }
+    }
+    if (this.ballSaveGrace > 0) this.ballSaveGrace -= dt;
+    if (this.skillTimer > 0) this.skillTimer -= dt;
+    if (this.comboTimer > 0) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) this.combo = 0;
+    }
+    if (this.nudgeCooldown > 0) this.nudgeCooldown -= dt;
+    if (this.kickbackCooldown > 0) this.kickbackCooldown -= dt;
+    this.tiltMeter = Math.max(0, this.tiltMeter - dt * 0.22);
+    if (this.missionCooldown > 0) {
+      this.missionCooldown -= dt;
+      if (this.missionCooldown <= 0 && !this.mission && !this.tilted) {
+        this.missionReady = true;
+        const next = this.nextMissionDef;
+        this.emit({ type: 'message', text: 'MISSION READY', sub: `${next.secret && this.rank < 8 ? 'CLASSIFIED' : next.name.toUpperCase()} · SHOOT THE BLACK HOLE`, time: 2.2, color: next.color });
+      }
+    }
+    if (this.mission && !inShooter && !this.holeBall) {
+      this.mission.timeLeft -= dt;
+      if (this.mission.timeLeft <= 0) this.failMission();
+    }
+    if (this.dropResetTimer > 0) {
+      this.dropResetTimer -= dt;
+      if (this.dropResetTimer <= 0 && !this.resetDrops()) this.dropResetTimer = 0.4;
+    }
+    // endless: gravity well intensifies
+    if (this.opts.mode === 'endless') {
+      const lvl = Math.min(10, Math.floor(this.elapsed / 45));
+      if (lvl !== this.endlessLevel) {
+        this.endlessLevel = lvl;
+        this.emit({ type: 'message', text: 'GRAVITY WELL INTENSIFIES', sub: `LEVEL ${lvl + 1}`, time: 2, color: '#b06bff' });
+        this.emit({ type: 'voice', text: 'Warning. Gravity increasing.' });
+      }
+      w.gravity = this.gravityBase * (1 + lvl * 0.045);
+      if (!inShooter && !this.tilted) this.score += Math.round(dt * 1000 * (1 + lvl));
+    }
+
+    // saucer
+    if (this.holeBall) {
+      const b = this.holeBall;
+      this.holeAnim = Math.min(1, this.holeAnim + dt * 6);
+      b.x += (BLACK_HOLE.x - b.x) * Math.min(1, dt * 18);
+      b.y += (BLACK_HOLE.y - b.y) * Math.min(1, dt * 18);
+      b.px = b.x;
+      b.py = b.y;
+      b.sink = Math.min(1, b.sink + dt * 4);
+      this.holeTimer -= dt;
+      if (this.holeTimer <= 0) this.ejectHole();
+    }
+
+    // auto launcher (multiball / ball save)
+    if (this.autoLaunchQueue > 0) {
+      this.autoLaunchTimer -= dt;
+      if (this.autoLaunchTimer <= 0 && !this.laneBall()) {
+        this.autoLaunchQueue--;
+        const b = this.feedBall();
+        this.autoLaunchTimer = 1.1;
+        this.ballInPlay = true;
+        // let the ball settle on the plunger, then fire
+        this.pendingAutoFire.push({ ball: b, t: 0.35 });
+      }
+    }
+    for (let i = this.pendingAutoFire.length - 1; i >= 0; i--) {
+      const p = this.pendingAutoFire[i];
+      p.t -= dt;
+      if (p.t <= 0) {
+        this.pendingAutoFire.splice(i, 1);
+        if (p.ball.active && this.ballInLane(p.ball)) this.release(0.62 + this.random() * 0.12);
+      }
+    }
+
+    // spinner physics (visual + scoring)
+    const sp = this.spinner;
+    if (Math.abs(sp.vel) > 0.01) {
+      const prev = sp.angle;
+      sp.angle += sp.vel * dt;
+      sp.vel *= Math.exp(-dt * 1.6);
+      if (Math.abs(sp.vel) < 0.6) sp.vel = 0;
+      const halfTurns = Math.floor(Math.abs(sp.angle) / Math.PI) - Math.floor(Math.abs(prev) / Math.PI);
+      if (halfTurns !== 0) {
+        this.gs.spins++;
+        this.bonusCounts.spins++;
+        this.addScore(SCORE.spinner, 3, 60);
+        this.emit({ type: 'sfx', name: 'spinner', x: -0.9, pitch: 0.9 + Math.min(0.5, Math.abs(sp.vel) / 100) });
+        this.missionEvent('spinner');
+      }
+    }
+
+    // gates swing back
+    this.gateAngle *= Math.exp(-dt * 6);
+    this.orbitGateAngle *= Math.exp(-dt * 6);
+    for (const b of w.balls) {
+      if (b.layer !== 0) continue;
+      if (b.x > 49.5 && b.y > 79 && b.y < 85 && b.vy > 0) this.gateAngle = Math.max(this.gateAngle, Math.min(1.3, b.vy / 150));
+      if (b.x < 10 && b.y > 94 && b.y < 102 && b.vx > 0) this.orbitGateAngle = Math.max(this.orbitGateAngle, 1.2);
+    }
+
+    // stuck ball search
+    for (const b of w.balls) {
+      if (!b.active || b.captured || this.ballInLane(b)) {
+        this.stuck.delete(b.id);
+        continue;
+      }
+      const onFlipper = b.y < 22 && (this.t.flipL.pressed || this.t.flipR.pressed);
+      if (Math.hypot(b.vx, b.vy) < 4 && !onFlipper) {
+        const tt = (this.stuck.get(b.id) ?? 0) + dt;
+        this.stuck.set(b.id, tt);
+        if (tt > 4) {
+          this.stuck.set(b.id, 0);
+          b.vx += (this.random() - 0.5) * 60;
+          b.vy += 40 + this.random() * 40;
+          this.emit({ type: 'sfx', name: 'kickback', vol: 0.4 });
+          this.emit({ type: 'message', text: 'BALL SEARCH', time: 1 });
+        }
+      } else this.stuck.delete(b.id);
+    }
+
+    // decay visuals
+    const dec = Math.exp(-dt * 5);
+    this.bumperFlash = this.bumperFlash.map((v) => v * dec);
+    this.slingFlash = this.slingFlash.map((v) => v * dec);
+    this.rampFlash.rampL *= dec;
+    this.rampFlash.rampR *= dec;
+    for (const k in this.targetFlash) this.targetFlash[k] *= dec;
+    this.promotionGlow *= Math.exp(-dt * 0.8);
+
+    // nudge visual spring
+    const n = this.nudgeOffset;
+    n.vx += (-n.x * 220 - n.vx * 18) * dt;
+    n.vy += (-n.y * 220 - n.vy * 18) * dt;
+    n.x += n.vx * dt;
+    n.y += n.vy * dt;
+
+    // safety: if somehow no ball is anywhere, recover gracefully
+    if (this.ballsInPlay === 0 && this.autoLaunchQueue === 0 && !this.holeBall && this.phase === 'playing') {
+      this.endBall();
+    }
+  }
+
+  pendingAutoFire: { ball: Ball; t: number }[] = [];
+  keyboardCharging = false;
+
+  // -------------------------------------------------------------------------
+  // lights for the renderer
+  // -------------------------------------------------------------------------
+
+  computeLights(time: number): Lights {
+    const L = this.lights;
+    const blink = Math.sin(time * 8) > 0 ? 1 : 0.15;
+    const fast = Math.sin(time * 20) > 0 ? 1 : 0.1;
+    const slow = 0.55 + 0.45 * Math.sin(time * 3);
+    const off = this.tilted || this.phase === 'gameOver';
+    const attract = this.phase === 'attract' || this.phase === 'gameOver';
+    for (let i = 0; i < 9; i++) {
+      L[`rank${i}`] = attract ? (Math.floor(time * 6) % 9 === i ? 1 : 0.1) : i < this.rank ? 1 : i === this.rank ? slow : 0.08;
+      const mi = this.missionIndex % 9;
+      L[`mission${i}`] = attract
+        ? (Math.floor(time * 6 + i) % 3 === 0 ? 1 : 0.1)
+        : this.mission && i === mi ? fast : i < mi || this.missionLoop > 0 ? 0.9 : this.missionReady && i === mi ? blink : 0.08;
+    }
+    L.shootAgain = this.ballSaveTime > 0 ? (this.ballSaveTime < 3 ? fast : 1) : this.shield > 0 ? slow : 0.06;
+    const missionKinds = new Set<string>();
+    if (this.mission) {
+      const m = this.mission;
+      m.def.goals.forEach((g, i) => {
+        if (!goalDone(m, i)) missionKinds.add(g.kind);
+      });
+      if (m.def.sequential) {
+        missionKinds.clear();
+        const i = m.def.goals.findIndex((_, i) => !goalDone(m, i));
+        if (i >= 0) missionKinds.add(m.def.goals[i].kind);
+      }
+    }
+    const wantL = this.jackpotsLit.rampL || missionKinds.has('ramp') || missionKinds.has('rampL');
+    const wantR = this.jackpotsLit.rampR || missionKinds.has('ramp') || missionKinds.has('rampR');
+    L.arrowRampL = wantL ? fast : Math.max(0.12, this.rampFlash.rampL);
+    L.arrowRampR = wantR ? fast : Math.max(0.12, this.rampFlash.rampR);
+    L.arrowOrbit = missionKinds.has('orbit') ? fast : 0.12;
+    L.arrowHole = (this.missionReady && !this.mission) || missionKinds.has('blackHole') || this.lockLit || this.extraBallLit || this.superJackpotLit ? blink : 0.1;
+    L.lock0 = this.locks >= 1 ? 1 : this.lockLit ? blink : 0.08;
+    L.lock1 = this.locks >= 2 ? 1 : this.lockLit && this.locks === 1 ? blink : 0.08;
+    L.extraBall = this.extraBallLit ? blink : 0.08;
+    L.jackpot = this.superJackpotLit ? fast : this.multiball ? slow : 0.08;
+    L.kickback = this.kickbackLit ? 1 : 0.08;
+    for (let i = 0; i < 3; i++) {
+      L[`lane${i}`] = this.lanes[i] ? 1 : this.skillTimer > 0 || (!this.ballInPlay && i === this.skillLane) ? (i === this.skillLane ? fast : 0.1) : 0.12;
+      L[`dropL${i}`] = this.drops[i] ? 1 : missionKinds.has('dropBank') || missionKinds.has('drop') ? blink : 0.15;
+      L[`standupL${i}`] = this.standups[i] ? 1 : missionKinds.has('standupBank') || missionKinds.has('standup') ? blink : 0.15;
+    }
+    for (let i = 0; i < 4; i++) L[`mult${i}`] = this.playfieldMult >= i + 2 ? 1 : 0.1;
+    L.satelliteL = missionKinds.has('satellite') ? fast : 0.15 + (this.targetFlash['satellite'] ?? 0);
+    L.inlaneL = L.inlaneR = 0.3;
+    L.outlaneL = L.outlaneR = 0.25;
+    if (off && !attract) for (const k in L) L[k] = 0;
+    return L;
+  }
+
+  /** mission HUD info */
+  missionInfo() {
+    const m = this.mission;
+    if (!m) return null;
+    return {
+      name: m.def.name,
+      color: m.def.color,
+      time: Math.max(0, m.timeLeft),
+      goals: m.def.goals.map((g, i) => ({ label: g.label, count: m.counts[i], target: goalTarget(m, i), done: goalDone(m, i) })),
+      sequential: !!m.def.sequential,
+    };
+  }
+
+  /** release all resources (physics is plain JS objects) */
+  dispose() {
+    this.listeners = [];
+  }
+}
+
+const PLUNGER_PULL = PLUNGER.pull;
+
+declare module '../physics/world' {
+  interface Ball {
+    orbitArmed?: number;
+  }
+}
