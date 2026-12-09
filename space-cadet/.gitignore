@@ -1,3 +1,11 @@
 node_modules
 dist
+.next
+out
 *.log
+*.tsbuildinfo
+next-env.d.ts
+.vercel
+public/sw.js
+public/sw.js.map
+public/swe-worker*

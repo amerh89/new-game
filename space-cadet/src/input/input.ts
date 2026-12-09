@@ -36,23 +36,55 @@ export class Input {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.releaseAll);
-    document.addEventListener('visibilitychange', () => document.hidden && this.releaseAll());
+    document.addEventListener('visibilitychange', this.onVis);
     el.addEventListener('pointerdown', this.onPointerDown, { passive: false });
     el.addEventListener('pointermove', this.onPointerMove, { passive: false });
     el.addEventListener('pointerup', this.onPointerEnd);
     el.addEventListener('pointercancel', this.onPointerEnd);
     el.addEventListener('lostpointercapture', this.onPointerEnd);
     // stop browser gestures (scroll, zoom, long-press menus) on the play surface
-    const stop = (e: Event) => e.cancelable && e.preventDefault();
-    el.addEventListener('touchstart', stop, { passive: false });
-    el.addEventListener('touchmove', stop, { passive: false });
-    el.addEventListener('touchend', (e) => {
-      stop(e);
-      if ((e as TouchEvent).touches.length === 0) this.releaseTouches();
-    }, { passive: false });
-    el.addEventListener('contextmenu', stop);
-    el.addEventListener('dblclick', stop);
-    document.addEventListener('gesturestart', stop as EventListener, { passive: false } as AddEventListenerOptions);
+    el.addEventListener('touchstart', this.stop, { passive: false });
+    el.addEventListener('touchmove', this.stop, { passive: false });
+    el.addEventListener('touchend', this.onTouchEnd, { passive: false });
+    el.addEventListener('contextmenu', this.stop);
+    el.addEventListener('dblclick', this.stop);
+    document.addEventListener('gesturestart', this.onGesture, { passive: false });
+  }
+
+  private onVis = () => {
+    if (document.hidden) this.releaseAll();
+  };
+
+  private stop = (e: Event) => {
+    if (e.cancelable) e.preventDefault();
+  };
+
+  private onGesture = (e: Event) => {
+    if (e.cancelable) e.preventDefault();
+  };
+
+  private onTouchEnd = (e: TouchEvent) => {
+    this.stop(e);
+    if (e.touches.length === 0) this.releaseTouches();
+  };
+
+  /** Drop every listener. Safe to call once when the play surface unmounts. */
+  dispose() {
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.releaseAll);
+    document.removeEventListener('visibilitychange', this.onVis);
+    this.el.removeEventListener('pointerdown', this.onPointerDown);
+    this.el.removeEventListener('pointermove', this.onPointerMove);
+    this.el.removeEventListener('pointerup', this.onPointerEnd);
+    this.el.removeEventListener('pointercancel', this.onPointerEnd);
+    this.el.removeEventListener('lostpointercapture', this.onPointerEnd);
+    this.el.removeEventListener('touchstart', this.stop);
+    this.el.removeEventListener('touchmove', this.stop);
+    this.el.removeEventListener('touchend', this.onTouchEnd);
+    this.el.removeEventListener('contextmenu', this.stop);
+    this.el.removeEventListener('dblclick', this.stop);
+    document.removeEventListener('gesturestart', this.onGesture);
   }
 
   // ---------------- keyboard ----------------

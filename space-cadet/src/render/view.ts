@@ -56,6 +56,11 @@ const PRESETS: Record<Quality, QualityPreset> = {
   ultra: { pixelRatio: 2.5, shadows: 4096, bloom: true, samples: 4, ao: true, cube: 256, cubeEvery: 1, particles: 2400, texRes: 2048, trail: true },
 };
 
+/** Drawing-buffer scale: quality cap × dynamic resolution, never above the display. */
+export function targetPixelRatio(quality: Quality, dynamicScale: number, deviceRatio = 1) {
+  return Math.min(deviceRatio, PRESETS[quality].pixelRatio) * dynamicScale;
+}
+
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -96,9 +101,10 @@ interface BallView {
 }
 
 export class TableView {
-  renderer: THREE.WebGLRenderer;
-  scene = new THREE.Scene();
-  camera: THREE.PerspectiveCamera;
+  /** The react-three-fiber WebGLRenderer. This view does not own the context. */
+  renderer!: THREE.WebGLRenderer;
+  scene!: THREE.Scene;
+  camera!: THREE.PerspectiveCamera;
   table = new THREE.Group();
   root = new THREE.Group();
   game!: Game;
@@ -117,7 +123,7 @@ export class TableView {
   cubeRT: THREE.WebGLCubeRenderTarget | null = null;
   cubeCam: THREE.CubeCamera | null = null;
   envRT: THREE.WebGLRenderTarget | null = null;
-  pmrem: THREE.PMREMGenerator;
+  pmrem!: THREE.PMREMGenerator;
 
   private disposables: { dispose(): void }[] = [];
   private themeObjects = new THREE.Group();
@@ -177,19 +183,26 @@ export class TableView {
   private rampColors = RAMPS.map((r) => new THREE.Color(r.color));
   private tmpColor = new THREE.Color();
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance', alpha: false, stencil: false });
-    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
-    this.pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.camera = new THREE.PerspectiveCamera(32, 1, 1, 1200);
-    this.scene.add(this.root);
+  /**
+   * Attach to the renderer, scene and camera owned by a react-three-fiber Canvas.
+   * Call build() afterwards. dispose() removes everything this view added.
+   */
+  mount(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
+    this.pmrem = new THREE.PMREMGenerator(renderer);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
     this.root.add(this.table);
     this.table.rotation.x = TILT;
-    this.scene.add(this.themeObjects);
-    this.scene.fog = new THREE.FogExp2(0x020308, 0.0025);
+    scene.add(this.root);
+    scene.add(this.themeObjects);
+    scene.fog = new THREE.FogExp2(0x020308, 0.0025);
+    this.width = Math.max(1, window.innerWidth);
+    this.height = Math.max(1, window.innerHeight);
   }
 
   // ---------------------------------------------------------------------------
@@ -1100,10 +1113,10 @@ export class TableView {
     this.fitCamera();
   }
 
-  resize(w: number, h: number) {
+  resize(w: number, h: number, deviceRatio = window.devicePixelRatio || 1) {
     this.width = Math.max(1, w);
     this.height = Math.max(1, h);
-    const pr = Math.min(window.devicePixelRatio || 1, this.preset.pixelRatio) * this.dynamicScale;
+    const pr = targetPixelRatio(this.quality, this.dynamicScale, deviceRatio);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(this.width, this.height, false);
     this.particles?.setPixelRatio(pr * (this.height / 900));
@@ -1514,8 +1527,40 @@ export class TableView {
   }
 
   dispose() {
-    this.composer?.dispose();
-    this.renderer.dispose();
+    if (this.composer) {
+      for (const pass of this.composer.passes) pass.dispose();
+      this.composer.renderTarget1.dispose();
+      this.composer.renderTarget2.dispose();
+      this.composer.dispose();
+      this.composer = null;
+    }
+    const dump = (obj: THREE.Object3D | null | undefined) => {
+      obj?.traverse((o) => {
+        if (o instanceof THREE.Mesh || o instanceof THREE.Points || o instanceof THREE.Sprite) {
+          o.geometry?.dispose();
+          const mats = Array.isArray(o.material) ? o.material : o.material ? [o.material] : [];
+          mats.forEach((m) => disposeMaterial(m));
+        }
+      });
+    };
+    dump(this.root);
+    dump(this.sky);
+    if (this.cubeCam) this.scene?.remove(this.cubeCam);
+    this.cubeRT?.dispose();
+    this.cubeRT = null;
+    this.cubeCam = null;
+    this.envRT?.dispose();
+    this.envRT = null;
+    this.pmrem?.dispose();
+    this.scene?.remove(this.root);
+    this.scene?.remove(this.themeObjects);
+    if (this.hemi) this.scene?.remove(this.hemi);
+    if (this.sky) this.scene?.remove(this.sky);
+    if (this.scene) {
+      this.scene.fog = null;
+      this.scene.environment = null;
+    }
     this.disposables.forEach((d) => d.dispose());
+    this.disposables = [];
   }
 }

@@ -2,7 +2,9 @@
 
 A modern 3D space pinball for the browser, inspired by the spirit of the classic Windows 98 space pinball: military space ranks, missions, a black hole, hyperspace ramps and multiball. Everything here is original: the table layout, art, sounds, music and code are new. All textures and audio are generated in code at runtime, so there are no image or audio files.
 
-Built with **Three.js (WebGL)**, **TypeScript** and **Vite**, with a custom pinball physics engine.
+Built with **Next.js**, **TypeScript** and **react-three-fiber** (with **@react-three/drei**). The playfield is still the original pinball physics engine: a fixed 240 Hz timestep with its own collision response. A general rigid-body library would not improve on that, so the rules, shots and tests are unchanged.
+
+The app is self-contained in this folder. Point a Vercel project at it with **Root Directory** set to `space-cadet`.
 
 ## Run it
 
@@ -11,13 +13,28 @@ You need Node.js 20 or newer.
 ```bash
 cd space-cadet
 npm install
-npm run dev        # http://localhost:5173
+npm run dev        # http://localhost:3000
 npm test           # physics + rules test suite (vitest)
-npm run build      # production build in dist/
-npm run preview    # serve the production build
+npm run lint       # eslint
+npm run typecheck  # tsc --noEmit
+npm run build      # production build
+npm start          # serve the production build
 ```
 
-The `dist/` folder is a static site. Host it anywhere (GitHub Pages, Netlify, any web server). After the first visit, the service worker caches every file, so the game also works offline.
+A 2D physics debug view is at [http://localhost:3000/debug](http://localhost:3000/debug) while the dev server is running. `Z` / `←` and `/` / `→` move the flippers. Hold Space to charge the plunger and release to launch. Add `?static` to draw the table once and stop.
+
+These query flags still work on the game itself: `?q=low|medium|high|ultra`, `?cam=classic|modern`, `?play=classic|campaign|endless|daily`.
+
+## Deploy
+
+The production build is a Next.js app. On Vercel:
+
+1. Import the repository.
+2. Set **Root Directory** to `space-cadet`.
+3. Framework preset: **Next.js**. The build command is `npm run build` (already in `package.json`).
+4. Leave the output directory empty. Next.js serves the app; there is no static `dist/` folder.
+
+After the first visit, the service worker precaches the app, so a later load works offline. Navigations try the network first (so an update can arrive) and fall back to the cached copy.
 
 ## Controls
 
@@ -88,15 +105,15 @@ Achievements unlock **7 ball skins** (Chrome, Gold Leaf, Obsidian, Plasma Core, 
 - Animated effects: chase lights on the ramps, a black hole shader, glowing inserts, particle sparks, shockwave rings, floating score popups, and slow motion on exceptional shots (can be turned off).
 - **Cameras:** *Classic*, an angled top-down view, and *Perspective*, a lower, cinematic view. Both are fitted automatically so the whole table is always visible on any screen shape. The HUD sits beside the table in landscape and in a compact top bar in portrait.
 - **Quality presets: Low, Medium, High and Ultra.** These control pixel ratio, shadow resolution, MSAA, bloom, AO, the reflection probe, particle budget and texture size. Phones and tablets default to Medium, desktops to High.
-- **Dynamic resolution:** the render resolution drops automatically if the frame rate falls, and recovers when it improves.
+- **Dynamic resolution:** `@react-three/drei`'s `PerformanceMonitor` watches the frame rate. If it stays under 48 fps the render scale steps down by 0.1 (never below 0.6). Above 75 fps it steps back up by 0.05. Samples cover about two seconds, which is the same window the previous scaler used.
 
 ## Physics
 
-The engine is in `src/physics/world.ts`. It simulates the playfield as an inclined plane, with ramps as separate collision layers.
+The engine is in `src/physics/world.ts`. It simulates the playfield as an inclined plane, with ramps as separate collision layers. It is intentionally not `@react-three/rapier`: pinball needs kinematic flippers, one-way gates, ramp layers and a swept collision step that a general rigid-body world would have to be retuned to match. The existing tests lock that behaviour in.
 
 - **Fixed 240 Hz timestep**, separate from the display rate. Rendering interpolates between physics steps, so the game is smooth at 60–120 FPS.
 - **Adaptive substeps.** Each step is split so the ball never moves more than 35% of its radius relative to any surface. Flipper tip speed and plunger speed are counted too.
-- **Capsule colliders** for every wall, with continuous contact normals. A swept-segment safety net catches anything else. In testing it was never triggered.
+- **Capsule colliders** for every wall, with continuous contact normals. A swept-segment safety net catches anything else.
 - **Collision response:**
   - restitution that depends on velocity, so balls can come to rest and roll
   - friction coupled to ball spin, modelled as a solid sphere
@@ -118,19 +135,20 @@ Commander voice announcements use the browser's speech synthesis. Music, sound e
 ## Project layout
 
 ```
+src/app/                Next.js routes, PWA manifest and service worker
+src/components/         react-three-fiber canvas, HUD and menus
+src/game/runtime.ts     play session: loop, audio, input, saving
 src/physics/world.ts    pinball physics engine
 src/table/layout.ts     table geometry (shared by physics and rendering)
 src/game/game.ts        rules: scoring, missions, ranks, multiball, tilt, modes
 src/game/missions.ts    mission definitions and rank names
 src/game/profile.ts     saving, stats, achievements, unlocks, leaderboard, daily challenge
 src/game/autopilot.ts   AI player (title-screen demo and automated tests)
-src/render/             Three.js renderer, procedural textures, particles
+src/render/             table scene graph, procedural textures, particles
 src/audio/audio.ts      procedural sound effects, music and voice
 src/input/input.ts      keyboard and multi-touch input
-src/ui/                 HUD and menus
 tests/                  vitest suite
 scripts/                headless physics tools (e.g. npx tsx scripts/sim.ts shots)
-debug.html              2D physics debug view (npm run dev, then open /debug.html)
 ```
 
 ## Quality assurance
@@ -146,12 +164,3 @@ debug.html              2D physics debug view (npm run dev, then open /debug.htm
 - **Endless mode** gravity increases over time.
 - **AI games.** The autopilot plays complete games without errors.
 - **Daily challenges, leaderboard and achievements** behave correctly.
-
-Browser checks (run with Playwright during development) covered:
-
-- multi-touch flippers, touch-cancel and blur release, and the launcher drag
-- no page scroll or zoom on mobile
-- every menu at desktop and phone sizes
-- switching theme, skin, quality and camera at runtime with no GPU memory leaks
-- every sound effect and music layer
-- offline reload of the production build
