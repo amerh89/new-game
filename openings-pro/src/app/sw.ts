@@ -1,7 +1,6 @@
 /// <reference lib="webworker" />
 import { defaultCache } from "@serwist/next/worker";
-import type { PrecacheEntry, RuntimeCaching, SerwistGlobalConfig } from "serwist";
-import { Serwist } from "serwist";
+import { CacheFirst, ExpirationPlugin, Serwist, type PrecacheEntry, type RuntimeCaching, type SerwistGlobalConfig } from "serwist";
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -41,12 +40,31 @@ const offlinePages: RuntimeCaching = {
   },
 };
 
+/**
+ * Stockfish is fetched the first time someone turns the engine on, then kept
+ * so a later game still works offline. It is not part of the install precache,
+ * which would make the first download heavier.
+ */
+const stockfishEngine: RuntimeCaching = {
+  matcher: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith("/engine/"),
+  handler: new CacheFirst({
+    cacheName: "stockfish-engine",
+    plugins: [
+      new ExpirationPlugin({
+        maxEntries: 8,
+        maxAgeSeconds: 365 * 24 * 60 * 60,
+        maxAgeFrom: "last-used",
+      }),
+    ],
+  }),
+};
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: false,
-  runtimeCaching: [offlinePages, ...defaultCache],
+  runtimeCaching: [offlinePages, stockfishEngine, ...defaultCache],
 });
 
 serwist.addEventListeners();

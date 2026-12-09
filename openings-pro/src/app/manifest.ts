@@ -23,6 +23,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Review due cards", short_name: "Review", url: "/train/session?mode=review" },
+      { name: "Play the computer", short_name: "Play", url: "/play" },
       { name: "Mate puzzles", short_name: "Puzzles", url: "/mates/puzzles" },
     ],
   };

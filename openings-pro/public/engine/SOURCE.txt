@@ -1,0 +1,13 @@
+Stockfish 19 lite, single-threaded WebAssembly.
+
+This is the unmodified "lite-single" build from stockfish.js 19.0.1
+(Nathan Rugg and Chess.com, LLC), a WebAssembly port of Stockfish.
+
+Source for this build:
+https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.1
+
+Stockfish itself:
+https://github.com/official-stockfish/Stockfish
+
+License: GNU General Public License v3. See COPYING.txt in this folder.
+The neural network embedded in the lite build is nn-61e7af4bb97d by Chris Bao (sscg13).

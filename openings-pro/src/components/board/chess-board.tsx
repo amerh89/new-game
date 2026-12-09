@@ -12,7 +12,7 @@ import type { Side } from "@/lib/types";
 export interface BoardArrow {
   from: string;
   to: string;
-  tone?: "hint" | "idea" | "good" | "bad";
+  tone?: "hint" | "idea" | "good" | "bad" | "engine";
 }
 
 const ARROW_COLORS: Record<NonNullable<BoardArrow["tone"]>, string> = {
@@ -20,6 +20,7 @@ const ARROW_COLORS: Record<NonNullable<BoardArrow["tone"]>, string> = {
   idea: "#38bdf8",
   good: "#22c55e",
   bad: "#ef4444",
+  engine: "#a78bfa",
 };
 
 interface ChessBoardProps {

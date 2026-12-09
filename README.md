@@ -5,7 +5,7 @@ A home for my game projects. Each project lives in its own folder with its own
 
 | Folder | What it is |
 | --- | --- |
-| [`openings-pro/`](openings-pro/) | **OpeningsPro**: a chess openings trainer (Next.js PWA) with lessons, spaced repetition, quizzes and checkmate puzzles |
+| [`openings-pro/`](openings-pro/) | **OpeningsPro**: a chess openings trainer (Next.js PWA) with lessons, spaced repetition, quizzes, checkmate puzzles, Stockfish analysis and play against the computer |
 | [`space-cadet/`](space-cadet/) | **Space Cadet: Galactic Remaster**: a 3D space pinball game (Next.js + react-three-fiber) |
 
 ## Working on a project
