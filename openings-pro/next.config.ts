@@ -23,6 +23,7 @@ const APP_ROUTES = [
   "/repertoire",
   "/train",
   "/train/session",
+  "/play",
   "/quiz",
   "/quiz/play",
   "/mates",

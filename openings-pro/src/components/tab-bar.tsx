@@ -19,7 +19,7 @@ function isActive(pathname: string, match: string[]) {
 }
 
 /** Focused screens (a board plus controls) hide the tab bar to give the board more room. */
-const FOCUS_ROUTES = ["/explore", "/train/session", "/quiz/play", "/mates/trap", "/mates/pattern", "/mates/puzzles"];
+const FOCUS_ROUTES = ["/explore", "/train/session", "/quiz/play", "/play", "/mates/trap", "/mates/pattern", "/mates/puzzles"];
 
 export function isFocusRoute(pathname: string) {
   return FOCUS_ROUTES.includes(pathname.replace(/\/$/, ""));

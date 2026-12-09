@@ -31,6 +31,7 @@ const QUICK_LINKS = [
   { href: "/quiz", label: "Quizzes", hint: "Test what you know", icon: Lightbulb },
   { href: "/mates", label: "Traps & mates", hint: "Quick wins to learn", icon: Crown },
   { href: "/mates/puzzles", label: "Mate puzzles", hint: "Mate in 1, 2 and 3", icon: Puzzle },
+  { href: "/play", label: "Play computer", hint: "From any opening", icon: Swords },
   { href: "/progress", label: "Progress", hint: "Accuracy and streaks", icon: BarChart3 },
 ];
 

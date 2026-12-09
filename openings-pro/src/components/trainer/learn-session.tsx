@@ -5,7 +5,9 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Check, ChevronRight, Lightbulb, LightbulbOff, RotateCcw, Trophy } from "lucide-react";
 import { BoardLayout } from "@/components/board/board-layout";
+import { BoardRow } from "@/components/board/eval-bar";
 import { ChessBoard, type BoardArrow } from "@/components/board/chess-board";
+import { EngineAssist } from "@/components/engine/engine-panel";
 import { MoveList } from "@/components/board/move-list";
 import { TrainerHeader } from "@/components/trainer-frame";
 import { Badge } from "@/components/ui/badge";
@@ -152,7 +154,11 @@ export function LearnSession({
   const userMoves = run.moves.filter((m) => isUserMove(m.color)).length;
   const mistakes = run.mistakes.length;
 
+  const fen = altFinish?.fen ?? runFen(run);
+
   return (
+    <EngineAssist fen={fen} mode="train" orientation={line.side}>
+      {({ arrows: engineArrows, evalBar, panel }) => (
     <div className="flex flex-col">
       <TrainerHeader
         title={title ?? line.openingName}
@@ -174,15 +180,18 @@ export function LearnSession({
 
       <BoardLayout
         board={
-          <ChessBoard
-            fen={altFinish?.fen ?? runFen(run)}
-            orientation={line.side}
-            interactive={status === "user" && !done}
-            onMove={onMove}
-            lastMove={altFinish ?? lastMove}
-            arrows={arrows}
-            shakeKey={shakeKey}
-          />
+          <BoardRow evalBar={evalBar}>
+            <ChessBoard
+              fen={fen}
+              orientation={line.side}
+              interactive={status === "user" && !done}
+              onMove={onMove}
+              lastMove={altFinish ?? lastMove}
+              arrows={[...arrows, ...engineArrows]}
+              shakeKey={shakeKey}
+              className={evalBar ? "mx-0 max-w-none" : undefined}
+            />
+          </BoardRow>
         }
       >
         {!line.startFen && <MoveList sans={line.sans.slice(0, run.ply)} ply={run.ply} />}
@@ -280,7 +289,10 @@ export function LearnSession({
             </motion.div>
           )}
         </AnimatePresence>
+        {panel}
       </BoardLayout>
     </div>
+      )}
+    </EngineAssist>
   );
 }

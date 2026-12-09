@@ -254,7 +254,11 @@ export default function SettingsPage() {
           </p>
           <p className="mt-2">
             Opening names and puzzles come from the Lichess open database (CC0). Lessons, traps and mating patterns
-            were written for this app and checked move by move.
+            were written for this app and checked move by move with chess.js.
+          </p>
+          <p className="mt-2">
+            Analysis and Play the computer use Stockfish 19 (GPL-3.0), the small single-threaded build. It downloads
+            the first time you turn the engine on. The licence is linked from the project README.
           </p>
         </Card>
       </section>
