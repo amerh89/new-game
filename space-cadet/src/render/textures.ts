@@ -656,3 +656,39 @@ export function drawBrushed(res = 256): HTMLCanvasElement {
   }
   return c;
 }
+
+/** soft diagonal reflections of room lights on the playfield glass (additive) */
+export function drawGlassSheen(): HTMLCanvasElement {
+  const W = 256, H = 512;
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = H;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, W, H);
+  g.globalCompositeOperation = 'lighter';
+  const band = (y: number, w: number, a: number) => {
+    g.save();
+    g.translate(W / 2, y);
+    g.rotate(-0.55);
+    const gr = g.createLinearGradient(0, -w, 0, w);
+    gr.addColorStop(0, 'rgba(0,0,0,0)');
+    gr.addColorStop(0.5, `rgba(200,215,235,${a})`);
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(-W, -w, W * 2, w * 2);
+    g.restore();
+  };
+  band(H * 0.22, 26, 0.16);
+  band(H * 0.27, 8, 0.12);
+  band(H * 0.63, 40, 0.09);
+  band(H * 0.7, 10, 0.08);
+  // fade toward the edges so the pane never shows a hard border
+  g.globalCompositeOperation = 'destination-in';
+  const fade = g.createRadialGradient(W / 2, H / 2, W * 0.2, W / 2, H / 2, H * 0.6);
+  fade.addColorStop(0, 'rgba(0,0,0,1)');
+  fade.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = fade;
+  g.fillRect(0, 0, W, H);
+  return c;
+}

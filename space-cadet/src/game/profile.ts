@@ -59,7 +59,7 @@ export interface ScoreEntry {
 }
 
 export interface Profile {
-  version: 1;
+  version: number;
   settings: Settings;
   stats: Stats;
   achievements: Record<string, number>;
@@ -82,7 +82,7 @@ export function defaultSettings(): Settings {
   const touch = isTouchDevice();
   return {
     quality: touch ? 'medium' : 'high',
-    camera: 'classic',
+    camera: 'modern',
     musicVol: 0.6,
     sfxVol: 0.85,
     voiceVol: 0.9,
@@ -109,7 +109,7 @@ export function emptyStats(): Stats {
 
 export function defaultProfile(): Profile {
   return {
-    version: 1,
+    version: 2,
     settings: defaultSettings(),
     stats: emptyStats(),
     achievements: {},
@@ -143,7 +143,7 @@ export function loadProfile(): Profile {
     const raw = s.getItem(KEY);
     if (!raw) return def;
     const p = JSON.parse(raw) as Partial<Profile>;
-    return {
+    const profile = {
       ...def,
       ...p,
       settings: { ...def.settings, ...(p.settings ?? {}) },
@@ -155,6 +155,12 @@ export function loadProfile(): Profile {
       },
       campaign: { ...def.campaign, ...(p.campaign ?? {}) },
     } as Profile;
+    // v2: the realistic table is shown from the player's view; move everyone over once
+    if ((p.version ?? 1) < 2) {
+      profile.settings.camera = 'modern';
+      profile.version = 2;
+    }
+    return profile;
   } catch {
     return def;
   }

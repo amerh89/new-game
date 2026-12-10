@@ -1,6 +1,6 @@
 # SPACE CADET — GALACTIC REMASTER
 
-A modern 3D space pinball for the browser, inspired by the spirit of the classic Windows 98 space pinball: military space ranks, missions, a black hole, hyperspace ramps and multiball. Everything here is original: the table layout, art, sounds, music and code are new. All textures and audio are generated in code at runtime, so there are no image or audio files.
+A modern 3D space pinball for the browser, inspired by the spirit of the classic Windows 98 space pinball: military space ranks, missions, a black hole, hyperspace ramps and multiball. Everything here is original: the table layout, art, sounds, music and code are new. The playfield art and all audio are generated in code at runtime. The only files are a few CC0 photographic textures (see [Credits](#credits)).
 
 Built with **Next.js**, **TypeScript** and **react-three-fiber** (with **@react-three/drei**). The playfield is still the original pinball physics engine: a fixed 240 Hz timestep with its own collision response. A general rigid-body library would not improve on that, so the rules, shots and tests are unchanged.
 
@@ -99,13 +99,23 @@ Achievements unlock **7 ball skins** (Chrome, Gold Leaf, Obsidian, Plasma Core, 
 
 ## Graphics
 
-- PBR materials: mirror chrome ball, clear-coated playfield, chrome rails, acrylic ramps and plastics, rubber.
-- A neon environment map lights all reflections. On High and Ultra, a real-time reflection probe follows the ball, so the chrome ball reflects the table around it.
+- Styled as a real machine: walnut cabinet with brushed-steel side rails and lockdown bar, clear-coated playfield under glass, steel wire guides, white rubbers, clear acrylic ramps, translucent plastics and a lit backbox.
+- PBR materials lit by a photographed studio (HDRI), so the chrome ball, rails and glass show real reflections. Until the HDRI has loaded, a procedural room stands in. On High and Ultra, a real-time reflection probe follows the ball, so it also reflects the table around it.
+- Warm general-illumination lights along the cabinet sides; the playfield lights only glow strongly when they are lit by the game.
 - Dynamic shadows, HDR bloom, ambient occlusion (GTAO, Ultra only) and a vignette/colour-grade pass.
 - Animated effects: chase lights on the ramps, a black hole shader, glowing inserts, particle sparks, shockwave rings, floating score popups, and slow motion on exceptional shots (can be turned off).
-- **Cameras:** *Classic*, an angled top-down view, and *Perspective*, a lower, cinematic view. Both are fitted automatically so the whole table is always visible on any screen shape. The HUD sits beside the table in landscape and in a compact top bar in portrait.
+- **Cameras:** *Perspective* (the default), the player's view of the whole machine, and *Classic*, an angled top-down view. Both are fitted automatically so the whole table is always visible on any screen shape. The HUD sits beside the table in landscape and in a compact top bar in portrait.
 - **Quality presets: Low, Medium, High and Ultra.** These control pixel ratio, shadow resolution, MSAA, bloom, AO, the reflection probe, particle budget and texture size. Phones and tablets default to Medium, desktops to High.
 - **Dynamic resolution:** `@react-three/drei`'s `PerformanceMonitor` watches the frame rate. If it stays under 48 fps the render scale steps down by 0.1 (never below 0.6). Above 75 fps it steps back up by 0.05. Samples cover about two seconds, which is the same window the previous scaler used.
+
+- **HUD:** an orange dot-matrix score display, smoked-glass panels and a slim plunger control on touch screens.
+
+## Credits
+
+Photographic assets from [Poly Haven](https://polyhaven.com), released under CC0:
+
+- `public/textures/room_1k.hdr`: *Neon Photostudio* HDRI
+- `public/textures/cabinet_wood_*_1k.jpg`: *Dark Wood* texture (colour, normal and roughness maps)
 
 ## Physics
 

@@ -15,9 +15,10 @@ import type { Game, GameEvent } from '../game/game';
 import { THEMES, BALL_SKINS, type Quality, type CameraMode, type Theme, type BallSkin } from '../game/profile';
 import {
   drawPlayfield, canvasTexture, drawBackglass, drawApron, drawBumperCap, drawStripes, drawSky,
-  drawRoughness, drawWood, drawBrushed, PF, PF_W, PF_H,
+  drawRoughness, drawWood, drawBrushed, drawGlassSheen, PF, PF_W, PF_H,
 } from './textures';
 import { Particles, Rings, Popups } from './particles';
+import { loadRoomHDR, loadCabinetWood } from './assets';
 
 function disposeMaterial(m: THREE.Material) {
   for (const v of Object.values(m)) if (v instanceof THREE.Texture) v.dispose();
@@ -126,6 +127,7 @@ export class TableView {
   pmrem!: THREE.PMREMGenerator;
 
   private disposables: { dispose(): void }[] = [];
+  private disposed = false;
   private themeObjects = new THREE.Group();
   private balls = new Map<number, BallView>();
   private ballMat!: THREE.MeshPhysicalMaterial;
@@ -286,6 +288,20 @@ export class TableView {
     this.sky = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), skyMat);
     this.scene.add(this.sky);
     this.rebuildEnvMap();
+    loadRoomHDR()
+      .then((tex) => {
+        if (this.disposed || !this.renderer) return;
+        const rt = this.pmrem.fromEquirectangular(tex);
+        this.envRT?.dispose();
+        this.envRT = rt;
+        this.scene.environment = rt.texture;
+        this.scene.environmentIntensity = 0.85;
+        // turn the studio so its neon tubes and window line up with the player's view
+        this.scene.environmentRotation.set(0, Math.PI * 0.62, 0);
+      })
+      .catch(() => {
+        /* keep the procedural room */
+      });
   }
 
   /** arcade-room environment used for all PBR reflections: ceiling tubes, other machines' glow */
@@ -352,6 +368,15 @@ export class TableView {
     const pf = new THREE.Mesh(geo, this.playfieldMat);
     pf.receiveShadow = true;
     this.table.add(pf);
+    // the playfield glass: invisible except for soft reflected light streaks
+    const sheen = new THREE.Mesh(
+      new THREE.PlaneGeometry(PF_W + 2, PF_H + 6),
+      new THREE.MeshBasicMaterial({ map: canvasTexture(drawGlassSheen(), true, 4), transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }),
+    );
+    sheen.rotation.x = -Math.PI / 2;
+    sheen.position.set((PF.x0 + PF.x1) / 2 - CX, 9.5, CY - (PF.y0 + PF.y1) / 2);
+    sheen.renderOrder = 20;
+    this.table.add(sheen);
     // underside base so the hole and drop slots have depth
     const under = new THREE.Mesh(new THREE.PlaneGeometry(PF_W, PF_H), this.std({ color: 0x050507, roughness: 1 }));
     under.rotation.x = -Math.PI / 2;
@@ -438,7 +463,29 @@ export class TableView {
     const woodTex = canvasTexture(drawWood(512), true, 8);
     woodTex.wrapS = woodTex.wrapT = THREE.RepeatWrapping;
     woodTex.repeat.set(1, 6);
-    const body = this.phys({ map: woodTex, color: 0x6b5a4c, metalness: 0, roughness: 0.5, clearcoat: 0.6, clearcoatRoughness: 0.2 });
+    const body = this.phys({ map: woodTex, color: 0x6b5a4c, metalness: 0, roughness: 0.5, clearcoat: 0.7, clearcoatRoughness: 0.12 });
+    // photographed walnut replaces the drawn grain once loaded
+    const aniso = this.renderer.capabilities.getMaxAnisotropy();
+    loadCabinetWood(aniso)
+      .then((w) => {
+        if (this.disposed) return;
+        const maps = [w.map, w.normalMap, w.roughnessMap].map((t) => {
+          const c = t.clone();
+          c.repeat.set(6, 1);
+          return c;
+        });
+        body.map?.dispose();
+        body.map = maps[0];
+        body.normalMap = maps[1];
+        body.normalScale.set(0.6, 0.6);
+        body.roughnessMap = maps[2];
+        body.roughness = 1;
+        body.color.set(0xffffff);
+        body.needsUpdate = true;
+      })
+      .catch(() => {
+        /* keep the drawn grain */
+      });
     const brushed = canvasTexture(drawBrushed(256), false, 8);
     brushed.wrapS = brushed.wrapT = THREE.RepeatWrapping;
     brushed.repeat.set(1, 12);
@@ -478,10 +525,20 @@ export class TableView {
     bb.position.set(0, 24, 0);
     backbox.add(bb);
     const glassTex = canvasTexture(drawBackglass(this.theme), true, 4);
-    this.backglassMat = new THREE.MeshBasicMaterial({ map: glassTex, color: new THREE.Color(1.4, 1.4, 1.4) });
+    this.backglassMat = new THREE.MeshBasicMaterial({ map: glassTex, color: new THREE.Color(1.05, 1.05, 1.05) });
     const glass = new THREE.Mesh(new THREE.PlaneGeometry(58, 36.25), this.backglassMat);
     glass.position.set(0, 24, 4.05);
     backbox.add(glass);
+    // glass pane in front of the art (reflections), held by a steel trim
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(58, 36.25), this.phys({ color: 0x000000, transparent: true, opacity: 0.18, roughness: 0.02, metalness: 0, envMapIntensity: 1.5, depthWrite: false }));
+    pane.position.set(0, 24, 4.4);
+    backbox.add(pane);
+    const trimMat = this.std({ color: 0xb8bdc4, metalness: 1, roughness: 0.25 });
+    for (const [w, h, x, y] of [[60.5, 1.2, 0, 42.7], [60.5, 1.2, 0, 5.3], [1.2, 38.6, -29.65, 24], [1.2, 38.6, 29.65, 24]] as const) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.8), trimMat);
+      t.position.set(x, y, 4.5);
+      backbox.add(t);
+    }
     backbox.rotation.x = -TILT; // stands upright in world space
     this.table.add(backbox);
     this.backbox = backbox;
@@ -515,6 +572,8 @@ export class TableView {
     ringGeo.rotateX(Math.PI / 2);
     const metal = this.std({ color: 0xdfe6f0, metalness: 1, roughness: 0.2 });
     const white = this.phys({ color: 0xf4f6fa, roughness: 0.35, clearcoat: 0.6 });
+    const rodGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.4, 8);
+    const screwGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12);
     BUMPERS.forEach((b, i) => {
       const color = [this.theme.primary, this.theme.accent, this.theme.secondary][i];
       const group = new THREE.Group();
@@ -535,6 +594,21 @@ export class TableView {
       cap.position.y = 2.35;
       const ring = new THREE.Mesh(ringGeo, metal);
       ring.position.y = 0.95;
+      // the three steel rods that pull the ring down, and screws in the cap
+      const rods = new THREE.Group();
+      for (let k = 0; k < 3; k++) {
+        const a = (k / 3) * Math.PI * 2 + 0.5;
+        const rod = new THREE.Mesh(rodGeo, metal);
+        rod.position.set(Math.cos(a) * 2.62, 1.55, Math.sin(a) * 2.62);
+        rod.castShadow = true;
+        rods.add(rod);
+        const screw = new THREE.Mesh(screwGeo, metal);
+        screw.position.set(Math.cos(a + 1.05) * 1.9, 2.64, Math.sin(a + 1.05) * 1.9);
+        cap.add(screw);
+        screw.position.y = 0.29;
+      }
+      ring.add(rods);
+      rods.position.y = -0.95;
       for (const m of [base, skirt, body, cap]) m.castShadow = true;
       group.add(base, skirt, body, cap, ring);
       this.table.add(group);
@@ -1155,6 +1229,8 @@ export class TableView {
     const ys = [-8, 116];
     const xs = [-3.5, 57.5];
     for (const x of xs) for (const y of ys) for (const h of [0, classic ? 4 : 6]) pts.push(this.table.localToWorld(tp(x, y, h)));
+    // perspective view on tall screens: frame the whole machine, backbox included, so it sits centred
+    if (!classic && this.height > this.width) for (const x of [-2, 56]) pts.push(this.table.localToWorld(tp(x, 120, 42)));
     const target = this.table.localToWorld(tp(27, 54, 0));
     this.table.updateMatrixWorld(true);
     const dir = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)).applyAxisAngle(new THREE.Vector3(1, 0, 0), TILT).normalize();
@@ -1532,6 +1608,7 @@ export class TableView {
   }
 
   dispose() {
+    this.disposed = true;
     if (this.composer) {
       for (const pass of this.composer.passes) pass.dispose();
       this.composer.renderTarget1.dispose();

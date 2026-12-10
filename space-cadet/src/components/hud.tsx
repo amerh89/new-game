@@ -188,7 +188,9 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
         const el = launcherRef.current;
         if (!el || el.classList.contains('hidden')) return null;
         const r = el.getBoundingClientRect();
-        return new DOMRect(r.left - 24, r.top - 30, r.width + 48, r.height + 60);
+        // the visible plunger is slim; keep a thumb-sized touch area around it
+        const left = Math.min(r.left - 24, window.innerWidth - 130);
+        return new DOMRect(left, r.top - 30, window.innerWidth - left, r.height + 60);
       },
       toast(prefix, bold) {
         const id = ++toastId.current;
@@ -245,13 +247,7 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
           <div className="l-fill" />
           <div className="l-knob" />
         </div>
-        <div className="l-hint">
-          PULL
-          <br />
-          TO
-          <br />
-          LAUNCH
-        </div>
+        <div className="l-hint">PULL</div>
       </div>
 
       {bonus && (
