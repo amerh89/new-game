@@ -134,7 +134,7 @@ export class TableView {
   private ballGlowMat!: THREE.MeshBasicMaterial;
   private ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 48, 32);
   private flippers: THREE.Group[] = [];
-  private bumpers: { group: THREE.Group; cap: THREE.Mesh; capMat: THREE.MeshStandardMaterial; body: THREE.MeshPhysicalMaterial; skirt: THREE.Mesh; ring: THREE.Mesh }[] = [];
+  private bumpers: { group: THREE.Group; cap: THREE.Mesh; capMat: THREE.MeshStandardMaterial; body: THREE.MeshPhysicalMaterial; lamp: THREE.MeshBasicMaterial; color: THREE.Color; skirt: THREE.Mesh; ring: THREE.Mesh }[] = [];
   private slingMats: THREE.MeshPhysicalMaterial[] = [];
   private slingRubbers: THREE.Object3D[] = [];
   private drops: { mesh: THREE.Mesh; y: number }[] = [];
@@ -565,34 +565,51 @@ export class TableView {
   }
 
   private buildBumpers() {
-    const baseGeo = new THREE.CylinderGeometry(3.0, 3.1, 0.35, 32);
-    const skirtGeo = new THREE.CylinderGeometry(2.75, 2.75, 0.55, 32, 1, true);
-    const bodyGeo = new THREE.CylinderGeometry(2.35, 2.5, 1.7, 32);
-    const capGeo = new THREE.CylinderGeometry(2.75, 2.6, 0.55, 40);
-    const ringGeo = new THREE.TorusGeometry(2.62, 0.14, 10, 48);
+    // a pop bumper: black base, steel skirt, translucent lit body, domed printed cap
+    const baseGeo = new THREE.CylinderGeometry(3.0, 3.1, 0.3, 40);
+    const skirtGeo = new THREE.CylinderGeometry(2.55, 2.95, 0.42, 40, 1, true);
+    const bodyGeo = new THREE.CylinderGeometry(2.3, 2.42, 1.5, 40, 1, true);
+    const lampGeo = new THREE.CylinderGeometry(1.5, 1.5, 1.1, 24);
+    const capGeo = new THREE.LatheGeometry(
+      [[0, 0], [2.62, 0], [2.78, 0.1], [2.76, 0.3], [2.5, 0.46], [1.8, 0.58], [0.9, 0.64], [0, 0.66]].map(([x, y]) => new THREE.Vector2(x, y)),
+      48,
+    );
+    // print the cap artwork straight down onto the dome
+    {
+      const p = capGeo.attributes.position as THREE.BufferAttribute;
+      const uv = capGeo.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 5.6 + 0.5, -p.getZ(i) / 5.6 + 0.5);
+    }
+    const ringGeo = new THREE.TorusGeometry(2.62, 0.12, 10, 48);
     ringGeo.rotateX(Math.PI / 2);
     const metal = this.std({ color: 0xdfe6f0, metalness: 1, roughness: 0.2 });
-    const white = this.phys({ color: 0xf4f6fa, roughness: 0.35, clearcoat: 0.6 });
-    const rodGeo = new THREE.CylinderGeometry(0.11, 0.11, 1.4, 8);
-    const screwGeo = new THREE.CylinderGeometry(0.2, 0.2, 0.06, 12);
+    const satin = this.std({ color: 0xb8bec8, metalness: 1, roughness: 0.32, side: THREE.DoubleSide });
+    const black = this.phys({ color: 0x111114, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.2 });
+    const rodGeo = new THREE.CylinderGeometry(0.1, 0.1, 1.4, 8);
+    const screwGeo = new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
     BUMPERS.forEach((b, i) => {
       const color = [this.theme.primary, this.theme.accent, this.theme.secondary][i];
       const group = new THREE.Group();
       tp(b.x, b.y, 0, group.position);
-      const base = new THREE.Mesh(baseGeo, white);
-      base.position.y = 0.18;
-      const skirt = new THREE.Mesh(skirtGeo, metal);
-      skirt.position.y = 0.6;
+      const base = new THREE.Mesh(baseGeo, black);
+      base.position.y = 0.15;
+      const skirt = new THREE.Mesh(skirtGeo, satin);
+      skirt.position.y = 0.55;
       const bodyMat = this.phys({
-        color, roughness: 0.12, metalness: 0, transparent: true, opacity: 0.8,
-        emissive: new THREE.Color(color), emissiveIntensity: 0.25, clearcoat: 1, clearcoatRoughness: 0.05,
+        color, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.62, side: THREE.DoubleSide,
+        emissive: new THREE.Color(color), emissiveIntensity: 0.2, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false,
       });
       const body = new THREE.Mesh(bodyGeo, bodyMat);
-      body.position.y = 1.25;
-      const capTex = canvasTexture(drawBumperCap(color), true, 4);
-      const capMat = this.std({ map: capTex, emissive: new THREE.Color(0xffffff), emissiveMap: capTex, emissiveIntensity: 0.3, roughness: 0.2, metalness: 0 });
-      const cap = new THREE.Mesh(capGeo, [this.std({ color: 0xffffff, roughness: 0.3 }), capMat, capMat]);
-      cap.position.y = 2.35;
+      body.position.y = 1.3;
+      // the lamp inside the body, seen through the coloured plastic
+      const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.5) });
+      this.disposables.push(lampMat);
+      const lamp = new THREE.Mesh(lampGeo, lampMat);
+      lamp.position.y = 1.25;
+      const capTex = canvasTexture(drawBumperCap(color), true, 8);
+      const capMat = this.phys({ map: capTex, emissive: new THREE.Color(0xffffff), emissiveMap: capTex, emissiveIntensity: 0.3, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06 });
+      const cap = new THREE.Mesh(capGeo, capMat);
+      cap.position.y = 2.05;
       const ring = new THREE.Mesh(ringGeo, metal);
       ring.position.y = 0.95;
       // the three steel rods that pull the ring down, and screws in the cap
@@ -604,16 +621,15 @@ export class TableView {
         rod.castShadow = true;
         rods.add(rod);
         const screw = new THREE.Mesh(screwGeo, metal);
-        screw.position.set(Math.cos(a + 1.05) * 1.9, 2.64, Math.sin(a + 1.05) * 1.9);
+        screw.position.set(Math.cos(a + 1.05) * 2.2, 0.5, Math.sin(a + 1.05) * 2.2);
         cap.add(screw);
-        screw.position.y = 0.29;
       }
       ring.add(rods);
       rods.position.y = -0.95;
-      for (const m of [base, skirt, body, cap]) m.castShadow = true;
-      group.add(base, skirt, body, cap, ring);
+      for (const m of [base, skirt, cap]) m.castShadow = true;
+      group.add(base, skirt, lamp, body, cap, ring);
       this.table.add(group);
-      this.bumpers.push({ group, cap, capMat, body: bodyMat, skirt, ring });
+      this.bumpers.push({ group, cap, capMat, body: bodyMat, lamp: lampMat, color: new THREE.Color(color), skirt, ring });
     });
   }
 
@@ -676,21 +692,31 @@ export class TableView {
         s.absarc(0, 0, R0, -al, al - Math.PI * 2, true);
         return s;
       };
-      const bodyGeo = new THREE.ExtrudeGeometry(mk(-0.12), { depth: 1.5, bevelEnabled: true, bevelSize: 0.12, bevelThickness: 0.12, bevelSegments: 3, curveSegments: 24 });
+      // rounded white plastic bat with a red rubber band around its edge
+      const bodyGeo = new THREE.ExtrudeGeometry(mk(-0.28), { depth: 1.3, bevelEnabled: true, bevelSize: 0.25, bevelThickness: 0.25, bevelSegments: 5, curveSegments: 32 });
       bodyGeo.rotateX(-Math.PI / 2);
-      const rubGeo = new THREE.ExtrudeGeometry(mk(0.0), { depth: 0.75, bevelEnabled: false, curveSegments: 24 });
+      const band = mk(-0.05);
+      band.holes.push(mk(-0.32));
+      const rubGeo = new THREE.ExtrudeGeometry(band, { depth: 0.5, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.12, bevelSegments: 4, curveSegments: 32 });
       rubGeo.rotateX(-Math.PI / 2);
-      const body = new THREE.Mesh(bodyGeo, this.phys({ color: 0xf7f5f0, roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.08 }));
-      body.position.y = 0.15;
-      const rub = new THREE.Mesh(rubGeo, this.std({ color: 0xb3121c, roughness: 0.7 }));
-      rub.position.y = 0.55;
-      const stripe = new THREE.Mesh(this.extrudeLocal(mk(-0.7), 0.03), this.std({ color: this.theme.secondary, roughness: 0.4 }));
-      stripe.position.y = 1.8;
-      const axle = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 2.2, 16), this.std({ color: 0xd0d8e6, metalness: 1, roughness: 0.15 }));
-      axle.position.y = 1.0;
+      const body = new THREE.Mesh(bodyGeo, this.phys({ color: 0xf6f4ee, roughness: 0.28, clearcoat: 1, clearcoatRoughness: 0.06 }));
+      body.position.y = 0.3;
+      const rub = new THREE.Mesh(rubGeo, this.phys({ color: 0xa8101a, roughness: 0.55, sheen: 0.6, sheenColor: new THREE.Color(0xff6a6a), sheenRoughness: 0.5 }));
+      rub.position.y = 0.66;
+      // printed stripe with a thin pinline
+      const pinline = new THREE.Mesh(this.extrudeLocal(mk(-0.62), 0.02), this.std({ color: 0x15151c, roughness: 0.4 }));
+      pinline.position.y = 1.86;
+      const stripe = new THREE.Mesh(this.extrudeLocal(mk(-0.72), 0.02), this.std({ color: this.theme.secondary, roughness: 0.35 }));
+      stripe.position.y = 1.87;
+      // chrome pivot: washer and domed nut
+      const chrome = this.std({ color: 0xd8dee8, metalness: 1, roughness: 0.12 });
+      const washer = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.68, 0.08, 24), chrome);
+      washer.position.y = 1.9;
+      const nut = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), chrome);
+      nut.position.y = 1.93;
       body.castShadow = rub.castShadow = true;
       const g = new THREE.Group();
-      g.add(body, rub, stripe, axle);
+      g.add(body, rub, pinline, stripe, washer, nut);
       tp(f.px, f.py, 0, g.position);
       g.rotation.y = f.rest;
       this.table.add(g);
@@ -1401,10 +1427,11 @@ export class TableView {
     // bumpers
     this.bumpers.forEach((b, i) => {
       const fl = game.bumperFlash[i];
-      b.capMat.emissiveIntensity = 0.28 + fl * 3.5;
-      b.body.emissiveIntensity = 0.22 + fl * 3;
-      b.skirt.position.y = 0.6 - fl * 0.35;
-      b.cap.position.y = 2.35 - fl * 0.25;
+      b.capMat.emissiveIntensity = 0.3 + fl * 3.5;
+      b.body.emissiveIntensity = 0.2 + fl * 2.5;
+      b.lamp.color.copy(b.color).multiplyScalar(0.5 + fl * 4);
+      b.skirt.position.y = 0.55 - fl * 0.3;
+      b.cap.position.y = 2.05 - fl * 0.2;
       b.ring.position.y = 0.95 - fl * 0.5;
     });
     this.slingMats.forEach((m, i) => (m.emissiveIntensity = 0.15 + game.slingFlash[i] * 3));

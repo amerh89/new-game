@@ -906,24 +906,65 @@ export function drawGlowSprite(): HTMLCanvasElement {
 }
 
 export function drawBumperCap(color: string): HTMLCanvasElement {
+  const S = 512;
   const c = document.createElement('canvas');
-  c.width = c.height = 256;
+  c.width = c.height = S;
   const g = c.getContext('2d')!;
-  const gr = g.createRadialGradient(128, 128, 10, 128, 128, 128);
+  g.translate(S / 2, S / 2);
+  const k = S / 256;
+  g.scale(k, k);
+  g.fillStyle = '#0c0c12';
+  g.fillRect(-128, -128, 256, 256);
+  // translucent coloured field, brightest where the lamp is
+  const gr = g.createRadialGradient(0, 0, 6, 0, 0, 122);
   gr.addColorStop(0, '#ffffff');
-  gr.addColorStop(0.5, color);
-  gr.addColorStop(1, '#101020');
+  gr.addColorStop(0.35, color);
+  gr.addColorStop(1, hexToRgba(color, 0.55));
   g.fillStyle = gr;
-  g.fillRect(0, 0, 256, 256);
-  g.translate(128, 128);
-  g.fillStyle = 'rgba(255,255,255,0.9)';
-  shapePath(g, 'star', 70);
-  g.fill();
-  g.strokeStyle = 'rgba(0,0,0,0.5)';
-  g.lineWidth = 6;
   g.beginPath();
-  g.arc(0, 0, 116, 0, Math.PI * 2);
+  g.arc(0, 0, 122, 0, Math.PI * 2);
+  g.fill();
+  // sunburst
+  g.fillStyle = 'rgba(255,255,255,0.13)';
+  for (let i = 0; i < 16; i += 2) {
+    const a0 = (i / 16) * Math.PI * 2, a1 = ((i + 1) / 16) * Math.PI * 2;
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.arc(0, 0, 104, a0, a1);
+    g.closePath();
+    g.fill();
+  }
+  // white rim band with a ring of dots
+  g.lineWidth = 16;
+  g.strokeStyle = '#f4f2ec';
+  g.beginPath();
+  g.arc(0, 0, 112, 0, Math.PI * 2);
   g.stroke();
+  g.fillStyle = color;
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    g.beginPath();
+    g.arc(Math.cos(a) * 112, Math.sin(a) * 112, 3.5, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.lineWidth = 3;
+  g.strokeStyle = 'rgba(0,0,0,0.55)';
+  for (const r of [103, 121]) {
+    g.beginPath();
+    g.arc(0, 0, r, 0, Math.PI * 2);
+    g.stroke();
+  }
+  // star with a dark keyline
+  g.lineJoin = 'round';
+  shapePath(g, 'star', 62);
+  g.lineWidth = 9;
+  g.strokeStyle = 'rgba(10,10,20,0.85)';
+  g.stroke();
+  const sg = g.createLinearGradient(0, -62, 0, 62);
+  sg.addColorStop(0, '#ffffff');
+  sg.addColorStop(1, '#e8e4da');
+  g.fillStyle = sg;
+  g.fill();
   return c;
 }
 
