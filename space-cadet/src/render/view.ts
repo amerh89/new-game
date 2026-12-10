@@ -152,6 +152,7 @@ export class TableView {
   private insertInstanced: THREE.InstancedMesh[] = [];
   private rampLedTex: THREE.Texture[] = [];
   private rampLedMats: THREE.MeshBasicMaterial[] = [];
+  private wormholeGlow?: THREE.MeshBasicMaterial;
   private holeMat!: THREE.ShaderMaterial;
   private holeBeam!: THREE.Mesh;
   private keyLight!: THREE.DirectionalLight;
@@ -825,10 +826,11 @@ export class TableView {
         this.table.add(led);
       }
       // support posts
-      for (let i = 6; i < n - 2; i += 9) {
+      const postMat = this.std({ color: 0x5c626b, metalness: 0.9, roughness: 0.45 });
+      for (let i = 8; i < n - 2; i += 16) {
         if (pts[i].h < 2.5) continue;
         for (const side of [L, R]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, pts[i].h, 8), chrome);
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, pts[i].h, 8), postMat);
           tp(side[i][0], side[i][1], pts[i].h / 2, post.position);
           post.castShadow = true;
           this.table.add(post);
@@ -840,26 +842,52 @@ export class TableView {
       tp(p0.x - ((p1.x - p0.x) / fl) * 1.0, p0.y - ((p1.y - p0.y) / fl) * 1.0, 0.06, flap.position);
       flap.rotation.y = dir - Math.PI / 2;
       this.table.add(flap);
-      // wormhole glass tunnel with energy rings
+      // wormhole: a clear glass tunnel held by steel collars, with a glowing double spiral inside
       if (r.tube) {
         const [t0, t1] = r.tube;
         const tc = new THREE.CatmullRomCurve3(r.pts.slice(t0, t1 + 1).map((p) => tp(p.x, p.y, p.h + 1.3)));
         const tube = new THREE.Mesh(
-          new THREE.TubeGeometry(tc, 80, 2.55, 24, false),
-          this.std({ color: color.clone().multiplyScalar(0.12), transparent: true, opacity: 0.28, roughness: 0.03, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.4 }),
+          new THREE.TubeGeometry(tc, 80, 2.55, 32, false),
+          this.std({ color: color.clone().multiplyScalar(0.05), transparent: true, opacity: 0.16, roughness: 0.02, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.6 }),
         );
         tube.renderOrder = 4;
         this.table.add(tube);
-        const ringGeo = new THREE.TorusGeometry(2.6, 0.14, 10, 48);
-        for (let k = 0; k <= 8; k++) {
-          const t = k / 8;
+        const steel = this.std({ color: 0xc4cad3, metalness: 1, roughness: 0.22, side: THREE.DoubleSide });
+        const collarGeo = new THREE.CylinderGeometry(2.72, 2.72, 0.7, 40, 1, true);
+        const bandGeo = new THREE.TorusGeometry(2.6, 0.08, 8, 48);
+        for (const t of [0, 0.5, 1]) {
           const p = tc.getPointAt(t), tan = tc.getTangentAt(t);
-          const ring = new THREE.Mesh(ringGeo, chrome);
-          ring.position.copy(p);
-          ring.lookAt(p.clone().add(tan));
-          ring.castShadow = true;
-          this.table.add(ring);
-
+          if (t === 0.5) {
+            const band = new THREE.Mesh(bandGeo, steel);
+            band.position.copy(p);
+            band.lookAt(p.clone().add(tan));
+            this.table.add(band);
+            continue;
+          }
+          const collar = new THREE.Mesh(collarGeo, steel);
+          collar.position.copy(p);
+          collar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
+          collar.castShadow = true;
+          this.table.add(collar);
+        }
+        // two light strands wound around the inside of the glass
+        const N = 240;
+        const frames = tc.computeFrenetFrames(N, false);
+        const tex = new THREE.CanvasTexture(stripes);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.repeat.set(26, 1);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        this.rampLedTex.push(tex);
+        this.wormholeGlow = new THREE.MeshBasicMaterial({ color: color.clone().multiplyScalar(0.55), map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+        for (const phase of [0, Math.PI]) {
+          const hp: THREE.Vector3[] = [];
+          for (let i = 0; i <= N; i++) {
+            const a = phase + (i / N) * Math.PI * 2 * 5;
+            hp.push(tc.getPointAt(i / N).add(frames.normals[i].clone().multiplyScalar(Math.cos(a) * 2.35)).add(frames.binormals[i].clone().multiplyScalar(Math.sin(a) * 2.35)));
+          }
+          const strand = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(hp), N * 2, 0.075, 5, false), this.wormholeGlow);
+          strand.renderOrder = 5;
+          this.table.add(strand);
         }
       }
     }
@@ -1434,6 +1462,10 @@ export class TableView {
       const lit = game.jackpotsLit[id as 'rampL'] || (L[id === 'rampL' ? 'arrowRampL' : 'arrowRampR'] ?? 0) > 0.5;
       m.color.copy(this.rampColors[i < 2 ? 0 : 1]).multiplyScalar(0.12 + game.rampFlash[id as 'rampL'] * 5 + (lit ? 1.6 : 0));
     });
+    if (this.wormholeGlow) {
+      const lit = game.jackpotsLit.rampR || (L['arrowRampR'] ?? 0) > 0.5;
+      this.wormholeGlow.color.copy(this.rampColors[1]).multiplyScalar(0.55 + game.rampFlash.rampR * 6 + (lit ? 1.4 : 0));
+    }
     // black hole
     this.holeMat.uniforms.time.value = t * (game.holeBall ? 3 : 1);
     const holeActive = (L['arrowHole'] ?? 0) > 0.5 || game.holeBall;
