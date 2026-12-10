@@ -82,7 +82,7 @@ export function defaultSettings(): Settings {
   const touch = isTouchDevice();
   return {
     quality: touch ? 'medium' : 'high',
-    camera: 'modern',
+    camera: 'classic',
     musicVol: 0.6,
     sfxVol: 0.85,
     voiceVol: 0.9,
@@ -109,7 +109,7 @@ export function emptyStats(): Stats {
 
 export function defaultProfile(): Profile {
   return {
-    version: 2,
+    version: 3,
     settings: defaultSettings(),
     stats: emptyStats(),
     achievements: {},
@@ -159,6 +159,11 @@ export function loadProfile(): Profile {
     if ((p.version ?? 1) < 2) {
       profile.settings.camera = 'modern';
       profile.version = 2;
+    }
+    // v3: the flat classic view is the default look now; move everyone over once
+    if ((p.version ?? 1) < 3) {
+      profile.settings.camera = 'classic';
+      profile.version = 3;
     }
     return profile;
   } catch {

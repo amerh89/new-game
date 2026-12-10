@@ -52,9 +52,9 @@ interface QualityPreset {
 
 const PRESETS: Record<Quality, QualityPreset> = {
   low: { pixelRatio: 1, shadows: 0, bloom: false, samples: 0, ao: false, cube: 0, cubeEvery: 0, particles: 300, texRes: 1024, trail: false },
-  medium: { pixelRatio: 1.5, shadows: 1024, bloom: true, samples: 2, ao: false, cube: 0, cubeEvery: 0, particles: 700, texRes: 1536, trail: false },
-  high: { pixelRatio: 2, shadows: 2048, bloom: true, samples: 4, ao: false, cube: 128, cubeEvery: 2, particles: 1400, texRes: 2048, trail: true },
-  ultra: { pixelRatio: 2.5, shadows: 4096, bloom: true, samples: 4, ao: true, cube: 256, cubeEvery: 1, particles: 2400, texRes: 2048, trail: true },
+  medium: { pixelRatio: 3, shadows: 1024, bloom: true, samples: 2, ao: false, cube: 0, cubeEvery: 0, particles: 700, texRes: 2048, trail: false },
+  high: { pixelRatio: 3, shadows: 2048, bloom: true, samples: 4, ao: false, cube: 128, cubeEvery: 2, particles: 1400, texRes: 2560, trail: true },
+  ultra: { pixelRatio: 3, shadows: 4096, bloom: true, samples: 4, ao: true, cube: 256, cubeEvery: 1, particles: 2400, texRes: 3072, trail: true },
 };
 
 /** Drawing-buffer scale: quality cap × dynamic resolution, never above the display. */
@@ -197,7 +197,7 @@ export class TableView {
     this.pmrem = new THREE.PMREMGenerator(renderer);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.18;
+    renderer.toneMappingExposure = 1.3;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     this.root.add(this.table);
     this.table.rotation.x = TILT;
@@ -274,7 +274,7 @@ export class TableView {
     // GI: warm incandescent bulbs hidden under the side plastics and the top arch
     const positions: [number, number, number][] = [[-1, 30, 12], [55, 30, 12], [-1, 80, 12], [55, 80, 12], [25, 118, 16]];
     for (const p of positions) {
-      const l = new THREE.PointLight(0xffd7a0, 26, 52, 1.5);
+      const l = new THREE.PointLight(0xffd7a0, 21, 52, 1.5);
       tp(p[0], p[1], p[2], l.position);
       this.table.add(l);
       this.themeLights.push(l);
@@ -779,7 +779,8 @@ export class TableView {
   }
 
   private buildRamps() {
-    const chrome = this.std({ color: 0xe0e6f0, metalness: 1, roughness: 0.12 });
+    // satin steel: reads as a rail, not a white neon line
+    const chrome = this.std({ color: 0x8e97a6, metalness: 1, roughness: 0.38, envMapIntensity: 0.55 });
     const stripes = drawStripes();
     for (const r of RAMPS) {
       const color = new THREE.Color(r.color);
@@ -1255,7 +1256,7 @@ export class TableView {
       this.gtao.updateGtaoMaterial({ radius: 2.2, distanceExponent: 1.5, thickness: 2, scale: 1.2, samples: 16 });
       composer.addPass(this.gtao);
     }
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.45, 0.4, 1.0);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.3, 1.0);
     composer.addPass(this.bloom);
     this.grade = new ShaderPass(GradeShader);
     composer.addPass(this.grade);
@@ -1289,15 +1290,16 @@ export class TableView {
   fitCamera() {
     const cam = this.camera;
     const classic = this.cameraMode === 'classic';
-    cam.fov = classic ? 30 : 46;
+    // classic: a flat, almost 2D view from far away with a long lens, like the old desktop pinball games
+    cam.fov = classic ? 12 : 46;
     // fit into the area left of any side panel, then shift the picture into that area
     const fitW = Math.max(1, this.width - this.safeRight);
     cam.aspect = fitW / this.height;
     cam.clearViewOffset();
-    const pitch = THREE.MathUtils.degToRad(classic ? 63 : 41);
+    const pitch = THREE.MathUtils.degToRad(classic ? 40 : 41);
     const pts: THREE.Vector3[] = [];
-    const ys = [-8, 116];
-    const xs = [-3.5, 57.5];
+    const ys = classic ? [-5, 115] : [-8, 116];
+    const xs = classic ? [-1.5, 55.5] : [-3.5, 57.5];
     for (const x of xs) for (const y of ys) for (const h of [0, classic ? 4 : 6]) pts.push(this.table.localToWorld(tp(x, y, h)));
     // perspective view on tall screens: frame the whole machine, backbox included, so it sits centred
     if (!classic && this.height > this.width) for (const x of [-2, 56]) pts.push(this.table.localToWorld(tp(x, 120, 42)));
@@ -1306,7 +1308,7 @@ export class TableView {
     const dir = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)).applyAxisAngle(new THREE.Vector3(1, 0, 0), TILT).normalize();
     const mt = this.safeTop / this.height * 2;
     const mb = this.safeBottom / this.height * 2;
-    const margin = classic ? 0.02 : 0.05;
+    const margin = classic ? 0.005 : 0.05;
     const v = new THREE.Vector3();
     const fits = (d: number, t: THREE.Vector3) => {
       cam.position.copy(t).addScaledVector(dir, d);
@@ -1531,7 +1533,7 @@ export class TableView {
       // GI flickers off on tilt; during multiball it pulses with the theme colour
       l.color.set(0xffd7a0);
       if (game.multiball) l.color.lerp(this.tmpColor.set(i % 2 ? this.theme.primary : this.theme.accent), 0.35 + 0.25 * Math.sin(t * 6 + i));
-      l.intensity = (game.tilted ? 2 : 26) * (1 + game.promotionGlow * 0.4);
+      l.intensity = (game.tilted ? 2 : 21) * (1 + game.promotionGlow * 0.4);
     });
     this.flashLight.intensity *= Math.exp(-rdt * 9);
 
@@ -1569,7 +1571,7 @@ export class TableView {
       u.flashColor.value.copy(this.flashColor);
       u.vignette.value = 0.55;
     }
-    if (this.bloom) this.bloom.strength = 0.42 + this.flash * 0.8 + (game.multiball ? 0.1 : 0);
+    if (this.bloom) this.bloom.strength = 0.2 + this.flash * 0.6 + (game.multiball ? 0.08 : 0);
   }
 
   render() {

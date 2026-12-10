@@ -235,7 +235,7 @@ function Settings({
           CAMERA
           <div className="opts">
             {CAMERAS.map((v) => (
-              <Opt key={v} on={s.camera === v} onClick={pick('camera', v)}>{v === 'classic' ? 'CLASSIC' : 'PERSPECTIVE'}</Opt>
+              <Opt key={v} on={s.camera === v} onClick={pick('camera', v)}>{v === 'classic' ? 'FLAT CLASSIC' : '3D PERSPECTIVE'}</Opt>
             ))}
           </div>
         </div>
