@@ -1,7 +1,7 @@
 /** Procedural, original artwork drawn to canvases (no external image assets). */
 import * as THREE from 'three';
 import {
-  inserts, RAMPS, RANK_NAMES, BLACK_HOLE, LANE_X, DROPS, STANDUPS, SATELLITE, MISSION_TARGETS, walls, TABLE,
+  inserts, RAMPS, RANK_NAMES, RANK_Y, BLACK_HOLE, LANE_X, DROPS, STANDUPS, SATELLITE, MISSION_TARGETS, walls, TABLE,
 } from '../table/layout';
 import type { Theme } from '../game/profile';
 
@@ -73,9 +73,10 @@ export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
 
   // deep space base
   const base = g.createLinearGradient(0, 0, 0, H);
-  base.addColorStop(0, '#04050d');
-  base.addColorStop(0.45, theme.ambient);
-  base.addColorStop(1, '#020309');
+  base.addColorStop(0, '#0a1444');
+  base.addColorStop(0.35, mixHex(theme.ambient, '#1c2f86', 0.7));
+  base.addColorStop(0.7, mixHex(theme.ambient, '#2a1a78', 0.6));
+  base.addColorStop(1, '#0a0f3a');
   g.fillStyle = base;
   g.fillRect(0, 0, W, H);
 
@@ -117,38 +118,315 @@ export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
   }
   g.globalCompositeOperation = 'source-over';
 
-  // planet at the bottom (behind flippers / apron)
-  {
-    const cx = X(25), cy = Y(-6), r = 24 * S;
-    const atm = g.createRadialGradient(cx, cy, r * 0.9, cx, cy, r * 1.25);
-    atm.addColorStop(0, hexToRgba(theme.primary, 0.45));
-    atm.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = atm;
-    g.fillRect(cx - r * 1.3, cy - r * 1.3, r * 2.6, r * 2.6);
-    const pg = g.createRadialGradient(cx - r * 0.3, cy - r * 0.5, r * 0.1, cx, cy, r);
-    pg.addColorStop(0, '#2b3d7a');
-    pg.addColorStop(0.6, '#101a3c');
-    pg.addColorStop(1, '#05081a');
-    g.fillStyle = pg;
-    g.beginPath();
-    g.arc(cx, cy, r, 0, Math.PI * 2);
-    g.fill();
+  // ---- cartoon illustrations: flat fills, thick ink outlines, bold highlights ----
+  const INK = '#070a1c';
+  const art = (cx: number, cy: number, rot: number, scale: number, fn: () => void) => {
     g.save();
-    g.clip();
-    g.globalAlpha = 0.25;
-    for (let i = 0; i < 9; i++) {
-      g.strokeStyle = i % 2 ? hexToRgba(theme.primary, 0.5) : hexToRgba(theme.secondary, 0.4);
-      g.lineWidth = S * (0.3 + R() * 0.9);
-      g.beginPath();
-      g.ellipse(cx, cy - r * 0.2 + i * r * 0.1, r * 1.1, r * 0.18, -0.08, 0, Math.PI * 2);
-      g.stroke();
-    }
+    g.translate(X(cx), Y(cy));
+    g.rotate(rot);
+    g.scale(S * scale, S * scale);
+    g.lineJoin = 'round';
+    g.lineCap = 'round';
+    fn();
     g.restore();
-    g.globalAlpha = 1;
+  };
+  const inked = (fill: string | CanvasGradient, lw = 0.35) => {
+    g.fillStyle = fill;
+    g.fill();
+    g.lineWidth = lw;
+    g.strokeStyle = INK;
+    g.stroke();
+  };
+  const shine = (x: number, y: number, rx: number, ry: number, rot = -0.5, a = 0.55) => {
+    g.beginPath();
+    g.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2);
+    g.fillStyle = `rgba(255,255,255,${a})`;
+    g.fill();
+  };
+  const lin = (x0: number, y0: number, x1: number, y1: number, stops: [number, string][]) => {
+    const gr = g.createLinearGradient(x0, y0, x1, y1);
+    stops.forEach(([o, col]) => gr.addColorStop(o, col));
+    return gr;
+  };
+
+  // energy crackle radiating out of the black hole
+  {
+    g.globalCompositeOperation = 'lighter';
+    const CR = rand(77);
+    for (let k = 0; k < 14; k++) {
+      let a = (k / 14) * Math.PI * 2 + CR() * 0.3;
+      let x = BLACK_HOLE.x + Math.cos(a) * (BLACK_HOLE.ringR + 1.5);
+      let y = BLACK_HOLE.y + Math.sin(a) * (BLACK_HOLE.ringR + 1.5);
+      const pts: [number, number][] = [[x, y]];
+      const len = 6 + CR() * 10;
+      for (let d = 0; d < len; d += 1.2) {
+        a += (CR() - 0.5) * 0.9;
+        x += Math.cos(a) * 1.2;
+        y += Math.sin(a) * 1.2;
+        pts.push([x, y]);
+      }
+      for (const [w, al] of [[0.9, 0.08], [0.45, 0.18], [0.14, 0.55]] as const) {
+        g.strokeStyle = `rgba(120,200,255,${al})`;
+        g.lineWidth = w * S;
+        g.beginPath();
+        pts.forEach(([px, py], i) => (i ? g.lineTo(X(px), Y(py)) : g.moveTo(X(px), Y(py))));
+        g.stroke();
+      }
+    }
+    g.globalCompositeOperation = 'source-over';
   }
 
+  // ringed cartoon planet at the bottom (behind flippers / apron)
+  art(25, -6, -0.12, 1, () => {
+    const r = 17;
+    const halo = g.createRadialGradient(0, 0, r * 0.9, 0, 0, r * 1.35);
+    halo.addColorStop(0, hexToRgba('#ff8a3a', 0.55));
+    halo.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = halo;
+    g.fillRect(-r * 1.4, -r * 1.4, r * 2.8, r * 2.8);
+    // back half of the ring
+    g.beginPath();
+    g.ellipse(0, 0, r * 1.55, r * 0.34, 0, Math.PI, Math.PI * 2);
+    g.lineWidth = 2.6;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.lineWidth = 1.8;
+    g.strokeStyle = '#ffd36a';
+    g.stroke();
+    g.beginPath();
+    g.arc(0, 0, r, 0, Math.PI * 2);
+    inked(lin(-r, -r, r, r, [[0, '#ffb04a'], [0.5, '#ff6a3a'], [1, '#9a1f6a']]), 0.5);
+    g.save();
+    g.beginPath();
+    g.arc(0, 0, r, 0, Math.PI * 2);
+    g.clip();
+    for (let i = -4; i <= 4; i++) {
+      g.beginPath();
+      g.ellipse(0, i * 4.2, r * 1.2, 1.1 + (i % 2 ? 0.5 : 0), 0, 0, Math.PI * 2);
+      g.fillStyle = i % 2 ? 'rgba(255,230,160,0.35)' : 'rgba(120,20,80,0.3)';
+      g.fill();
+    }
+    g.beginPath();
+    g.arc(r * 0.35, r * 0.25, r * 1.05, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(40,0,60,0.35)';
+    g.fill();
+    g.restore();
+    shine(-r * 0.45, -r * 0.55, r * 0.28, r * 0.1, -0.6, 0.45);
+    // front half of the ring
+    g.beginPath();
+    g.ellipse(0, 0, r * 1.55, r * 0.34, 0, 0, Math.PI);
+    g.lineWidth = 2.6;
+    g.strokeStyle = INK;
+    g.stroke();
+    g.lineWidth = 1.8;
+    g.strokeStyle = '#ffe28a';
+    g.stroke();
+    g.lineWidth = 0.5;
+    g.strokeStyle = '#c47a2a';
+    g.beginPath();
+    g.ellipse(0, 0, r * 1.45, r * 0.3, 0, 0, Math.PI);
+    g.stroke();
+  });
+
+  // rocket blasting up-right towards the hyperspace ramp
+  art(11.2, 46.5, 0.55, 1, () => {
+    // exhaust flame
+    for (const [w, l, col] of [[2.4, 7.5, '#ff3b2f'], [1.6, 5.6, '#ff9a2e'], [0.8, 3.6, '#fff2a0']] as const) {
+      g.beginPath();
+      g.moveTo(-w, 3.6);
+      g.quadraticCurveTo(-w * 0.6, 3.6 + l * 0.6, 0, 3.6 + l);
+      g.quadraticCurveTo(w * 0.6, 3.6 + l * 0.6, w, 3.6);
+      g.closePath();
+      g.fillStyle = col;
+      g.fill();
+    }
+    // fins
+    for (const sx of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(sx * 1.5, 0.6);
+      g.lineTo(sx * 3.6, 3.4);
+      g.lineTo(sx * 3.4, 4.6);
+      g.lineTo(sx * 1.5, 3.4);
+      g.closePath();
+      inked('#e8283c');
+    }
+    // body
+    g.beginPath();
+    g.moveTo(0, -6.2);
+    g.bezierCurveTo(2.6, -4, 2.2, 1.5, 1.7, 3.8);
+    g.lineTo(-1.7, 3.8);
+    g.bezierCurveTo(-2.2, 1.5, -2.6, -4, 0, -6.2);
+    g.closePath();
+    inked(lin(-2, 0, 2, 0, [[0, '#9aa6c8'], [0.35, '#f4f7ff'], [1, '#7a86aa']]));
+    // nose cone
+    g.save();
+    g.clip();
+    g.fillStyle = '#e8283c';
+    g.fillRect(-3, -7, 6, 3.2);
+    g.fillRect(-3, 2.8, 6, 1.2);
+    g.restore();
+    g.beginPath();
+    g.moveTo(0, -6.2);
+    g.bezierCurveTo(2.6, -4, 2.2, 1.5, 1.7, 3.8);
+    g.lineTo(-1.7, 3.8);
+    g.bezierCurveTo(-2.2, 1.5, -2.6, -4, 0, -6.2);
+    g.lineWidth = 0.35;
+    g.strokeStyle = INK;
+    g.stroke();
+    // porthole
+    g.beginPath();
+    g.arc(0, -1.4, 1.05, 0, Math.PI * 2);
+    inked('#ffd35a', 0.3);
+    g.beginPath();
+    g.arc(0, -1.4, 0.7, 0, Math.PI * 2);
+    inked(lin(-0.7, -2, 0.7, -0.8, [[0, '#9ff2ff'], [1, '#1a6aff']]), 0.15);
+    shine(-0.25, -1.7, 0.28, 0.14, -0.6, 0.8);
+    // centre fin
+    g.beginPath();
+    g.moveTo(-0.35, 1.6);
+    g.lineTo(0.35, 1.6);
+    g.lineTo(0.35, 4.6);
+    g.lineTo(-0.35, 4.6);
+    g.closePath();
+    inked('#c41e32', 0.25);
+    shine(-1.0, -3.4, 0.35, 1.3, 0.15, 0.6);
+  });
+
+  // flying saucer with a little green pilot
+  art(11.8, 84.5, 0.14, 0.85, () => {
+    // tractor beam
+    g.beginPath();
+    g.moveTo(-1.4, 0.8);
+    g.lineTo(-3.6, 6.5);
+    g.lineTo(3.6, 6.5);
+    g.lineTo(1.4, 0.8);
+    g.closePath();
+    g.fillStyle = lin(0, 0.8, 0, 6.5, [[0, 'rgba(160,255,120,0.55)'], [1, 'rgba(160,255,120,0)']]);
+    g.fill();
+    // dome + pilot
+    g.beginPath();
+    g.ellipse(0, -0.9, 2.3, 2.3, 0, Math.PI, Math.PI * 2);
+    g.closePath();
+    g.fillStyle = 'rgba(150,230,255,0.55)';
+    g.fill();
+    g.beginPath();
+    g.ellipse(0, -1.5, 1.1, 1.25, 0, 0, Math.PI * 2);
+    inked('#6aff5a', 0.25);
+    for (const ex of [-0.42, 0.42]) {
+      g.beginPath();
+      g.ellipse(ex, -1.6, 0.32, 0.45, ex * 0.6, 0, Math.PI * 2);
+      g.fillStyle = INK;
+      g.fill();
+      shine(ex - 0.08, -1.75, 0.09, 0.09, 0, 0.9);
+    }
+    for (const ax of [-1, 1]) {
+      g.beginPath();
+      g.moveTo(ax * 0.5, -2.5);
+      g.lineTo(ax * 0.9, -3.3);
+      g.lineWidth = 0.2;
+      g.strokeStyle = INK;
+      g.stroke();
+      g.beginPath();
+      g.arc(ax * 0.9, -3.3, 0.25, 0, Math.PI * 2);
+      inked('#ff4ad8', 0.15);
+    }
+    g.beginPath();
+    g.ellipse(0, -0.9, 2.3, 2.3, 0, Math.PI, Math.PI * 2);
+    g.lineWidth = 0.3;
+    g.strokeStyle = INK;
+    g.stroke();
+    shine(-1.1, -2.2, 0.55, 0.25, -0.7, 0.6);
+    // hull
+    g.beginPath();
+    g.ellipse(0, 0, 5.2, 1.5, 0, 0, Math.PI * 2);
+    inked(lin(0, -1.5, 0, 1.5, [[0, '#f0f4ff'], [0.5, '#a8b4d8'], [1, '#5a6690']]));
+    g.beginPath();
+    g.ellipse(0, -0.55, 4.2, 0.6, 0, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(255,255,255,0.45)';
+    g.fill();
+    // running lights
+    const lc = ['#ff3b5c', '#ffd35a', '#3ad8ff', '#ffd35a', '#ff3b5c'];
+    lc.forEach((col, i) => {
+      g.beginPath();
+      g.arc(-3.4 + i * 1.7, 0.45, 0.38, 0, Math.PI * 2);
+      inked(col, 0.15);
+    });
+  });
+
+  // cartoon asteroids drifting through the belt
+  const rock = (cx: number, cy: number, r: number, seed: number) => {
+    const RR = rand(seed);
+    art(cx, cy, RR() * 6, 1, () => {
+      g.beginPath();
+      const n = 9;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const rr = r * (0.78 + RR() * 0.3);
+        if (i) g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+        else g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      }
+      g.closePath();
+      inked(lin(-r, -r, r, r, [[0, '#c89a72'], [0.55, '#8a5a3e'], [1, '#4a2a22']]), 0.3);
+      for (let k = 0; k < 3; k++) {
+        const a = RR() * Math.PI * 2, d = RR() * r * 0.45, cr = r * (0.14 + RR() * 0.14);
+        g.beginPath();
+        g.arc(Math.cos(a) * d, Math.sin(a) * d, cr, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(40,20,15,0.55)';
+        g.fill();
+        g.beginPath();
+        g.arc(Math.cos(a) * d - cr * 0.2, Math.sin(a) * d - cr * 0.25, cr * 0.7, Math.PI * 0.9, Math.PI * 1.8);
+        g.lineWidth = r * 0.06;
+        g.strokeStyle = 'rgba(255,220,180,0.5)';
+        g.stroke();
+      }
+      shine(-r * 0.35, -r * 0.4, r * 0.3, r * 0.12, -0.6, 0.4);
+    });
+  };
+  rock(46.6, 58.4, 1.5, 3);
+  rock(46.9, 77.0, 2.1, 5);
+  rock(38.6, 82.2, 1.3, 9);
+  rock(48.6, 88.5, 1.0, 13);
+
+  // comet streaking across the top
+  art(21.5, 104.5, -0.28, 1, () => {
+    g.globalCompositeOperation = 'lighter';
+    for (const [w, col] of [[2.4, 'rgba(90,160,255,0.22)'], [1.5, 'rgba(140,220,255,0.3)'], [0.7, 'rgba(230,250,255,0.5)']] as const) {
+      g.beginPath();
+      g.moveTo(0, -w);
+      g.quadraticCurveTo(-8, -w * 1.6, -16, -w * 0.2);
+      g.quadraticCurveTo(-8, w * 1.2, 0, w);
+      g.closePath();
+      g.fillStyle = col;
+      g.fill();
+    }
+    g.globalCompositeOperation = 'source-over';
+    g.beginPath();
+    g.arc(0, 0, 1.25, 0, Math.PI * 2);
+    inked(lin(-1, -1, 1, 1, [[0, '#ffffff'], [1, '#8ad8ff']]), 0.3);
+    shine(-0.35, -0.4, 0.4, 0.2, -0.6, 0.9);
+  });
+
+  // twinkle sparkles
+  const sparkle = (x: number, y: number, r: number, col: string) => {
+    g.save();
+    g.translate(X(x), Y(y));
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, rr = (i % 2 ? 0.22 : 1) * r * S;
+      if (i) g.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+      else g.moveTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    g.closePath();
+    g.fillStyle = col;
+    g.fill();
+    g.restore();
+  };
+  ([[6.5, 38, 1.0], [30.5, 63.5, 0.7], [14, 82, 0.8], [36, 92, 0.9], [45.5, 50.5, 0.8], [9, 92, 0.6], [29.5, 28.5, 0.7], [34, 104, 0.8]] as const).forEach(
+    ([x, y, r], i) => sparkle(x, y, r, i % 2 ? '#fff6c0' : '#c8f0ff'),
+  );
+
   // hull plating seams + rivets
-  g.strokeStyle = 'rgba(140,170,255,0.07)';
+  g.strokeStyle = 'rgba(140,170,255,0.05)';
   g.lineWidth = Math.max(1, S * 0.08);
   for (let y = 6; y < 112; y += 9) {
     g.beginPath();
@@ -273,17 +551,15 @@ export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
     g.fillText(t, 0, 0);
     g.restore();
   };
-  RANK_NAMES.forEach((n, i) => text(n, 26.6, 25.5 + i * 3.25, 0.9, '#f2f4ff', 0, 'left', 700, false));
-  text('RANK', 23.4, 25.5 + 4 * 3.25, 0.9, '#7f8cff', -Math.PI / 2, 'center', 700, false);
+  RANK_NAMES.forEach((n, i) => text(n, 26.6, RANK_Y(i), 0.85, '#f2f4ff', 0, 'left', 700, false));
+  text('RANK', 23.4, RANK_Y(4), 0.85, '#9fa8ff', -Math.PI / 2, 'center', 700, false);
   text('SHOOT AGAIN', 25, 17.6, 0.9, '#ff7a8f', 0, 'center', 700);
   text('HYPERSPACE', 15.6, 39.8, 1.15, RAMPS[0].color, 0.16);
   text('WORMHOLE', 34.6, 40.4, 1.15, RAMPS[1].color, -0.15);
   text('BLACK HOLE', 25, 71.2, 0.7, '#d8c4ff', 0, 'center', 700);
-  text('LOCK', 21.7, 51.8, 0.6, '#5affc8', 0, 'center', 600, false);
-  text('LOCK', 28.3, 51.8, 0.6, '#5affc8', 0, 'center', 600, false);
   MISSION_TARGETS.forEach((m) => text('MISSION', m.cx, 54.6, 0.62, '#ffe08a', 0, 'center', 700, false));
   text('ASTEROID BELT', 37.0, 66, 0.8, '#ffb46a', Math.PI / 2 - 0.12, 'center');
-  ['2X', '3X', '4X', '5X', '6X'].forEach((l, i) => text(l, 18.6, 27.2 + i * 2.6, 0.55, '#ffc48a', 0, 'right', 600, false));
+  ['2X', '3X', '4X', '5X', '6X'].forEach((l, i) => text(l, 18.6, 27.0 + i * 2.6, 0.55, '#ffc48a', 0, 'right', 600, false));
   text('BONUS', 20.4, 41.0, 0.55, '#ffc48a', 0, 'center', 700, false);
   text('EXTRA BALL', 19.0, 50.0, 0.62, '#ffcf3a', 0, 'center', 600, false);
   text('SUPER JACKPOT', 31.0, 50.0, 0.62, '#ff7af5', 0, 'center', 600, false);
@@ -299,18 +575,6 @@ export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
   DROPS.forEach((d, i) => text(['I', 'II', 'III'][i], d.cx - 4.1, d.cy, 0.55, '#ffb48a', 0, 'center', 600, false));
   void STANDUPS;
   void SATELLITE;
-
-  // chevrons above flippers
-  g.strokeStyle = hexToRgba(theme.primary, 0.28);
-  g.lineWidth = S * 0.35;
-  for (let i = 0; i < 3; i++) {
-    const y = 22.5 + i * 1.6;
-    g.beginPath();
-    g.moveTo(X(22.6), Y(y - 1));
-    g.lineTo(X(25), Y(y + 0.2));
-    g.lineTo(X(27.4), Y(y - 1));
-    g.stroke();
-  }
 
   // shadowed outline where walls meet the playfield (soft contact AO)
   g.strokeStyle = 'rgba(0,0,0,0.45)';

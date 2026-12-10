@@ -269,7 +269,8 @@ function ins(id: string, x: number, y: number, shape: InsertDef['shape'], size: 
   inserts.push({ id, x, y, shape, size, rot, color });
 }
 // rank ladder up the centre
-for (let i = 0; i < 9; i++) ins(`rank${i}`, 25, 25.5 + i * 3.25, 'circle', 1.05, 0, i < 3 ? '#4cc9ff' : i < 6 ? '#b06bff' : '#ffcf3a');
+export const RANK_Y = (i: number) => 24.2 + i * 3.0;
+for (let i = 0; i < 9; i++) ins(`rank${i}`, 25, RANK_Y(i), 'circle', 1.05, 0, i < 3 ? '#4cc9ff' : i < 6 ? '#b06bff' : '#ffcf3a');
 // mission ring around the black hole
 for (let i = 0; i < 9; i++) {
   const a = Math.PI / 2 + (i / 9) * Math.PI * 2;
@@ -280,8 +281,8 @@ ins('arrowRampL', 15.7, 43.5, 'arrow', 1.9, 0.16, RAMPS[0].color);
 ins('arrowRampR', 34.6, 44, 'arrow', 1.9, -0.15, RAMPS[1].color);
 ins('arrowOrbit', 2.85, 41, 'arrow', 1.6, 0, '#8cff5a');
 ins('arrowHole', 25, 56.2, 'arrow', 1.4, 0, '#ff7a2f');
-ins('lock0', 21.7, 53.6, 'circle', 0.9, 0, '#5affc8');
-ins('lock1', 28.3, 53.6, 'circle', 0.9, 0, '#5affc8');
+ins('lock0', 21.75, 57.0, 'circle', 0.85, 0, '#5affc8');
+ins('lock1', 28.25, 57.0, 'circle', 0.85, 0, '#5affc8');
 // mission select lights under the two mission targets
 MISSION_TARGETS.forEach((m, i) => ins(`missionTL${i}`, m.cx, 56.4, 'rect', 0.85, 0, '#ffcf3a'));
 // outer ring of chasing lights around the black hole (skipping spots covered by bumpers and targets)
@@ -309,7 +310,7 @@ for (const [id, x, y, rot, col] of [
   }
 }
 // bonus multiplier ladder, left of the rank ladder
-for (let i = 0; i < 5; i++) ins(`bonusX${i}`, 20.4, 27.2 + i * 2.6, 'circle', 0.7, 0, '#ff9a2e');
+for (let i = 0; i < 5; i++) ins(`bonusX${i}`, 20.4, 27.0 + i * 2.6, 'circle', 0.7, 0, '#ff9a2e');
 ins('extraBall', 19.0, 52.0, 'circle', 1.1, 0, '#ffcf3a');
 ins('jackpot', 31.0, 52.0, 'star', 1.3, 0, '#ff3df2');
 ins('kickback', 2.6, 22.5, 'arrow', 1.3, 0, '#ffcf3a');

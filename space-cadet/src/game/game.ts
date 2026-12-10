@@ -78,6 +78,7 @@ export const SCORE = {
 const BUMPER_LEVEL_HITS = 12;
 const HURRY_TIME = 20;
 /** a lit mission starts by itself after this many seconds of play */
+const IDLE_SHOW_EVERY = 6;
 const MISSION_AUTOSTART = 25;
 
 const SKILL_WINDOW = 4;
@@ -134,6 +135,9 @@ export class Game {
   rampsForLock = 0;
   jackpotValue = 1_000_000;
   show: { kind: ShowKind; color: string; t: number; duration: number } | null = null;
+  /** seconds since the last light show; the table plays a quiet one of its own every few seconds */
+  idleShowT = 0;
+  idleShowN = 0;
 
   // table state
   lanes = [false, false, false];
@@ -1215,6 +1219,13 @@ export class Game {
     if (this.show) {
       this.show.t += dt;
       if (this.show.t >= this.show.duration) this.show = null;
+      this.idleShowT = 0;
+    } else if (this.ballInPlay && !this.tilted) {
+      this.idleShowT += dt;
+      if (this.idleShowT >= IDLE_SHOW_EVERY) {
+        const kinds: ShowKind[] = ['chase', 'sweepUp', 'radial'];
+        this.show = { kind: kinds[this.idleShowN++ % kinds.length], color: '#ffffff', t: 0, duration: 1.4 };
+      }
     }
     if (this.dropResetTimer > 0) {
       this.dropResetTimer -= dt;
@@ -1414,6 +1425,17 @@ export class Game {
     L.satelliteL = missionKinds.has('satellite') ? fast : 0.15 + (this.targetFlash['satellite'] ?? 0);
     L.inlaneL = L.inlaneR = 0.3;
     L.outlaneL = L.outlaneR = 0.25;
+    // the table never sits still: a slow glow wave rolls up the playfield and a few lamps twinkle
+    if (!attract && !off) {
+      const tick = Math.floor(time * 4);
+      inserts.forEach((ins, k) => {
+        const w = Math.max(0, Math.sin(time * 2.4 - ins.y * 0.11 + ins.x * 0.04));
+        let v = 0.1 + 0.24 * w * w;
+        const h = Math.sin((k + 1) * 12.9898 + tick * 78.233) * 43758.5453;
+        if (h - Math.floor(h) < 0.035) v = 0.75;
+        L[ins.id] = Math.max(L[ins.id] ?? 0, v);
+      });
+    }
     // light shows play over everything for a moment
     const sh = this.show;
     if (sh && !off) {
