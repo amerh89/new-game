@@ -98,7 +98,7 @@ wall([[8.6, 32.6], [8.6, 39]], 0.4, 'guide', 0, 2.4);
 wall([[41.4, 32.6], [41.4, 39]], 0.4, 'guide', 0, 2.4);
 
 // ---- orbits --------------------------------------------------------------
-wall([[5.2, 47], [5.2, 86], ...arc(ARCH_C[0], ARCH_C[1], ORBIT_IN_R, 180, 140, 8).slice(1)], 0.4, 'guide', 0, 2.8);
+wall([[5.2, 47], [5.2, 86], ...arc(ARCH_C[0], ARCH_C[1], ORBIT_IN_R, 180, 151, 6).slice(1)], 0.4, 'guide', 0, 2.8);
 wall(arc(ARCH_C[0], ARCH_C[1], ORBIT_IN_R, 40, 8, 7), 0.4, 'guide', 0, 2.8);
 
 // ---- top NAV lanes ---------------------------------------------------------
@@ -116,7 +116,15 @@ export const BUMPERS = [
   { id: 'bumper0', x: 20, y: 82, r: 2.6 },
   { id: 'bumper1', x: 30, y: 83, r: 2.6 },
   { id: 'bumper2', x: 25, y: 75, r: 2.6 },
+  // the asteroid belt: a second bumper pair on the right, under the ramps
+  { id: 'bumper3', x: 42.0, y: 61, r: 2.2 },
+  { id: 'bumper4', x: 43.4, y: 71.5, r: 2.2 },
 ];
+
+// ---- mission select targets, either side of the black hole -----------------------
+export const MISSION_TARGETS = [17.4, 32.6].map((x, i) => ({
+  id: `missionT${i}`, a: [x - 1.3, 58.4] as [number, number], b: [x + 1.3, 58.4] as [number, number], cx: x, cy: 58.4,
+}));
 
 // ---- black hole saucer -------------------------------------------------------
 export const BLACK_HOLE = { x: 25, y: 64, r: 1.75, ringR: 6 };
@@ -272,8 +280,36 @@ ins('arrowRampL', 15.7, 43.5, 'arrow', 1.9, 0.16, RAMPS[0].color);
 ins('arrowRampR', 34.6, 44, 'arrow', 1.9, -0.15, RAMPS[1].color);
 ins('arrowOrbit', 2.85, 41, 'arrow', 1.6, 0, '#8cff5a');
 ins('arrowHole', 25, 56.2, 'arrow', 1.4, 0, '#ff7a2f');
-ins('lock0', 19.4, 59.2, 'circle', 1.0, 0, '#5affc8');
-ins('lock1', 30.6, 59.2, 'circle', 1.0, 0, '#5affc8');
+ins('lock0', 21.7, 53.6, 'circle', 0.9, 0, '#5affc8');
+ins('lock1', 28.3, 53.6, 'circle', 0.9, 0, '#5affc8');
+// mission select lights under the two mission targets
+MISSION_TARGETS.forEach((m, i) => ins(`missionTL${i}`, m.cx, 56.4, 'rect', 0.85, 0, '#ffcf3a'));
+// outer ring of chasing lights around the black hole (skipping spots covered by bumpers and targets)
+for (let i = 0; i < 28; i++) {
+  const a = (i / 28) * Math.PI * 2;
+  const x = BLACK_HOLE.x + Math.cos(a) * 9.4, y = BLACK_HOLE.y + Math.sin(a) * 9.4;
+  const blocked = [...BUMPERS.map((b) => [b.x, b.y, b.r + 1.2]), ...MISSION_TARGETS.map((m) => [m.cx, m.cy, 2.2]), [25, 56.2, 1.8]]
+    .some(([bx, by, br]) => Math.hypot(x - bx, y - by) < br);
+  if (!blocked) ins(`ring${i}`, x, y, 'circle', 0.42, 0, i % 2 ? '#4cc9ff' : '#ff3df2');
+}
+// asteroid belt lights around the right bumper pair, and its arrow
+for (let i = 0; i < 7; i++) {
+  const t = i / 6;
+  ins(`belt${i}`, 38.6 + t * 2.4, 56.5 + t * 18.5, 'circle', 0.45, 0, '#ff9a2e');
+}
+ins('arrowBelt', 39.7, 52.6, 'arrow', 1.3, -0.3, '#ff9a2e');
+// chevrons behind the main shot arrows (they chase toward the shot when it is lit)
+for (const [id, x, y, rot, col] of [
+  ['arrowRampL', 15.7, 43.5, 0.16, RAMPS[0].color], ['arrowRampR', 34.6, 44, -0.15, RAMPS[1].color],
+  ['arrowOrbit', 2.85, 41, 0, '#8cff5a'], ['arrowHole', 25, 56.2, 0, '#ff7a2f'],
+] as const) {
+  for (let k = 1; k <= 2; k++) {
+    if (id === 'arrowHole') continue; // the hole arrow has the rank ladder right behind it
+    ins(`${id}_${k}`, x + Math.sin(rot) * 2.6 * k, y - Math.cos(rot) * 2.6 * k, 'tri', 0.7 - k * 0.08, rot, col);
+  }
+}
+// bonus multiplier ladder, left of the rank ladder
+for (let i = 0; i < 5; i++) ins(`bonusX${i}`, 20.4, 27.2 + i * 2.6, 'circle', 0.7, 0, '#ff9a2e');
 ins('extraBall', 19.0, 52.0, 'circle', 1.1, 0, '#ffcf3a');
 ins('jackpot', 31.0, 52.0, 'star', 1.3, 0, '#ff3df2');
 ins('kickback', 2.6, 22.5, 'arrow', 1.3, 0, '#ffcf3a');
@@ -298,6 +334,7 @@ export interface TableHandles {
   drops: SegmentCollider[];
   standups: SegmentCollider[];
   satellite: SegmentCollider;
+  missionTargets: SegmentCollider[];
   bumpers: CircleCollider[];
   slingKickers: SegmentCollider[];
   gate: SegmentCollider;
@@ -371,6 +408,7 @@ export function buildTable(gravity = 205): TableHandles {
   const drops = DROPS.map((d) => seg(world, d.a[0], d.a[1], d.b[0], d.b[1], 0.45, MAT.target, 0, { id: d.id, tag: 'drop' }));
   const standups = STANDUPS.map((s) => seg(world, s.a[0], s.a[1], s.b[0], s.b[1], 0.4, MAT.target, 0, { id: s.id, tag: 'standup' }));
   const satellite = seg(world, SATELLITE.a[0], SATELLITE.a[1], SATELLITE.b[0], SATELLITE.b[1], 0.4, MAT.target, 0, { id: 'satellite', tag: 'satellite' });
+  const missionTargets = MISSION_TARGETS.map((m) => seg(world, m.a[0], m.a[1], m.b[0], m.b[1], 0.4, MAT.target, 0, { id: m.id, tag: 'missionTarget' }));
 
   // gate: one-way, opens for balls coming up the plunger lane
   const gdx = GATE.b[0] - GATE.a[0], gdy = GATE.b[1] - GATE.a[1];
@@ -484,6 +522,7 @@ export function buildTable(gravity = 205): TableHandles {
     drops,
     standups,
     satellite,
+    missionTargets,
     bumpers,
     slingKickers,
     gate,

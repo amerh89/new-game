@@ -7,6 +7,8 @@ import type { Ball } from '../src/physics/world';
 
 type Internals = {
   missionEvent(kind: GoalKind, n?: number): void;
+  onHit(e: never): void;
+  hitDrop(c: unknown, b: Ball): void;
   enterHole(b: Ball, speed: number): void;
   drain(b: Ball): void;
 };
@@ -94,9 +96,10 @@ describe('game rules', () => {
     sinkHole(g);
     expect(g.mission?.def.id).toBe('launch');
     const scoreBefore = g.score;
-    I(g).missionEvent('rampL');
+    // the launch may already have scored a few bumper hits
+    while (g.mission!.counts[0] < MISSIONS[0].goals[0].count - 1) I(g).missionEvent('bumper');
     expect(g.mission).not.toBeNull();
-    I(g).missionEvent('rampR');
+    I(g).missionEvent('bumper');
     expect(g.mission).toBeNull();
     expect(g.rank).toBe(1);
     expect(g.score - scoreBefore).toBeGreaterThanOrEqual(MISSIONS[0].reward);
@@ -107,15 +110,14 @@ describe('game rules', () => {
     const g = new Game({ mode: 'classic', seed: 5 });
     g.start();
     launch(g);
-    g.missionIndex = 2; // Satellite Recovery: orbit x2 then black hole
+    g.missionsDone = new Set([0, 1, 2]); // next on offer: Orbit Patrol (spins, then the satellite)
     sinkHole(g);
     expect(g.mission?.def.id).toBe('satellite');
-    I(g).missionEvent('blackHole');
+    I(g).missionEvent('satellite');
     expect(g.mission!.counts).toEqual([0, 0]);
-    I(g).missionEvent('orbit');
-    I(g).missionEvent('orbit');
-    expect(g.mission!.counts).toEqual([2, 0]);
-    I(g).missionEvent('blackHole');
+    I(g).missionEvent('orbit'); // an orbit fills the spinner goal
+    expect(g.mission!.counts).toEqual([12, 0]);
+    I(g).missionEvent('satellite');
     expect(g.mission).toBeNull();
   });
 
@@ -142,7 +144,7 @@ describe('game rules', () => {
       g.missionCooldown = 0;
       g.missionReady = true;
       sinkHole(g);
-      expect(g.mission?.def.id).toBe(MISSIONS[m].id);
+      expect(`${m}:${g.mission?.def.id}`).toBe(`${m}:${MISSIONS[m].id}`);
       finishMission(g);
       expect(g.mission).toBeNull();
       run(g, 0.1);
@@ -151,6 +153,57 @@ describe('game rules', () => {
     expect(RANKS[g.rank]).toBe('Fleet Admiral');
     expect(g.missionLoop).toBe(1);
     expect(g.summary().campaignComplete).toBe(true);
+  });
+
+  it('mission targets choose between the offered missions', () => {
+    const g = new Game({ mode: 'classic', seed: 9 });
+    g.start();
+    launch(g);
+    expect(g.offeredMissions).toEqual([0, 1, 2]);
+    g.missionSel = 0; // the launch itself may have rattled a target
+    g.lastSelect = -10;
+    const hit = (i: number) => I(g).onHit({ collider: g.t.missionTargets[i], ball: g.world.balls[0], nx: 0, ny: -1, speed: 50, kicked: false } as never);
+    hit(1);
+    expect(g.nextMissionDef.id).toBe(MISSIONS[1].id);
+    hit(1); // a rattle straight after does not skip a mission
+    expect(g.nextMissionDef.id).toBe(MISSIONS[1].id);
+    g.lastSelect = g.elapsed - 1; // later on
+    hit(1);
+    expect(g.nextMissionDef.id).toBe(MISSIONS[2].id);
+    g.lastSelect = g.elapsed - 1;
+    hit(0);
+    expect(g.nextMissionDef.id).toBe(MISSIONS[1].id);
+    sinkHole(g);
+    expect(g.mission?.def.id).toBe(MISSIONS[1].id);
+  });
+
+  it('a lit mission starts by itself if the player does not pick one', () => {
+    const g = new Game({ mode: 'classic', seed: 10 });
+    g.start();
+    launch(g);
+    g.ballSaveTime = 999;
+    const b = g.world.balls[0];
+    for (let i = 0; i < 30 * 4 && !g.mission; i++) {
+      g.world.placeBall(b, 25, 40);
+      b.vx = 0;
+      b.vy = 0;
+      run(g, 0.25);
+    }
+    expect(g.mission?.def.id).toBe(MISSIONS[0].id);
+  });
+
+  it('clearing the asteroids starts a hurry-up that the black hole collects', () => {
+    const g = new Game({ mode: 'classic', seed: 11 });
+    g.start();
+    launch(g);
+    g.missionReady = false;
+    g.missionCooldown = 999;
+    for (const c of g.t.drops) I(g).hitDrop(c, g.world.balls[0]);
+    expect(g.hurry).toBe(SCORE.hurryStart);
+    const before = g.score;
+    sinkHole(g);
+    expect(g.hurry).toBe(0);
+    expect(g.score - before).toBeGreaterThan(SCORE.hurryMin);
   });
 
   it('locking two balls starts a 3-ball multiball that ends when one ball is left', () => {

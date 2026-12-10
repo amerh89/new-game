@@ -1,6 +1,6 @@
 export type GoalKind =
   | 'ramp' | 'rampL' | 'rampR' | 'bumper' | 'drop' | 'dropBank' | 'standup' | 'standupBank'
-  | 'spinner' | 'orbit' | 'blackHole' | 'satellite' | 'lane' | 'sling' | 'jackpot';
+  | 'spinner' | 'orbit' | 'blackHole' | 'satellite' | 'lane' | 'sling' | 'jackpot' | 'target';
 
 export interface Goal {
   kind: GoalKind;
@@ -24,92 +24,83 @@ export interface MissionDef {
   color: string;
 }
 
+/**
+ * Missions are offered three at a time. The mission targets beside the black hole
+ * choose between them; hitting a lit mission target twice (or shooting the black
+ * hole) starts the chosen one. Early missions are quick so the first minute pays off.
+ */
 export const MISSIONS: MissionDef[] = [
   {
-    id: 'launch', name: 'Launch Training', rank: 0, color: '#4cc9ff',
-    brief: 'Make 2 ramp shots to prove your piloting.',
-    voice: 'Launch training. Make two ramp shots, cadet.',
-    goals: [{ kind: 'ramp', count: 2, label: 'Ramp shots' }],
-    time: 75, reward: 250_000,
+    id: 'launch', name: 'Flight Check', rank: 0, color: '#4cc9ff',
+    brief: 'Hit the bumpers 6 times.',
+    voice: 'Flight check. Warm up the bumpers, cadet.',
+    goals: [{ kind: 'bumper', count: 6, label: 'Bumper hits' }],
+    time: 90, reward: 150_000,
   },
   {
-    id: 'targets', name: 'Target Practice', rank: 1, color: '#5affc8',
-    brief: 'Clear the Target Practice bank, then tag the Satellite.',
-    voice: 'Target practice. Clear the target bank and hit the satellite.',
+    id: 'targets', name: 'Sharpshooter', rank: 0, color: '#5affc8',
+    brief: 'Hit any 3 targets.',
+    voice: 'Sharpshooter. Hit four targets.',
+    goals: [{ kind: 'target', count: 3, label: 'Targets' }],
+    time: 90, reward: 200_000,
+  },
+  {
+    id: 'asteroids', name: 'Asteroid Sweep', rank: 0, color: '#ff7a2f',
+    brief: 'Knock down all three asteroids.',
+    voice: 'Asteroid sweep. Clear the field.',
+    goals: [{ kind: 'drop', count: 3, label: 'Asteroids' }],
+    time: 90, reward: 250_000,
+  },
+  {
+    id: 'satellite', name: 'Orbit Patrol', rank: 1, color: '#8cff5a',
+    brief: 'Make an orbit or 12 spinner spins, then hit the satellite.',
+    voice: 'Orbit patrol. Sweep the orbit, then find the satellite.',
     goals: [
-      { kind: 'standupBank', count: 1, label: 'Target bank' },
+      { kind: 'spinner', count: 12, label: 'Spins' },
       { kind: 'satellite', count: 1, label: 'Satellite' },
     ],
-    time: 75, reward: 400_000,
+    sequential: true, time: 100, reward: 400_000,
   },
   {
-    id: 'satellite', name: 'Satellite Recovery', rank: 2, color: '#8cff5a',
-    brief: 'Orbit twice to locate the satellite, then recover it in the Black Hole.',
-    voice: 'Satellite recovery. Orbit twice, then shoot the black hole.',
+    id: 'aliens', name: 'Alien Swarm', rank: 2, color: '#ff3b5c',
+    brief: 'Destroy 15 alien fighters in the bumpers.',
+    voice: 'Alien swarm detected. Destroy the fighters.',
+    goals: [{ kind: 'bumper', count: 15, label: 'Fighters' }],
+    time: 100, reward: 600_000,
+  },
+  {
+    id: 'hyperspace', name: 'Hyperspace Jump', rank: 3, color: '#29e3ff',
+    brief: 'Make 2 ramp shots.',
+    voice: 'Hyperspace jump. Make two ramp shots.',
+    goals: [{ kind: 'ramp', count: 2, label: 'Ramp shots' }],
+    time: 100, reward: 900_000,
+  },
+  {
+    id: 'blackhole', name: 'Deep Dive', rank: 4, color: '#b06bff',
+    brief: 'Dive into the black hole twice.',
+    voice: 'Deep dive. Enter the black hole twice.',
+    goals: [{ kind: 'blackHole', count: 2, label: 'Dives' }],
+    time: 100, reward: 1_200_000,
+  },
+  {
+    id: 'warfare', name: 'Fleet Battle', rank: 5, color: '#ff3df2',
+    brief: 'Two-ball battle: 3 ramps and 15 bumpers.',
+    voice: 'Fleet battle. All ships, engage.',
     goals: [
-      { kind: 'orbit', count: 2, label: 'Orbit sweeps' },
-      { kind: 'blackHole', count: 1, label: 'Recover in Black Hole' },
+      { kind: 'ramp', count: 3, label: 'Ramp strikes' },
+      { kind: 'bumper', count: 15, label: 'Fighters' },
     ],
-    sequential: true, time: 90, reward: 600_000,
-  },
-  {
-    id: 'aliens', name: 'Alien Invasion', rank: 3, color: '#ff3b5c',
-    brief: 'Destroy 25 alien fighters (bumpers) and hit the Wormhole.',
-    voice: 'Alien invasion detected. Destroy the fighters.',
-    goals: [
-      { kind: 'bumper', count: 25, label: 'Fighters destroyed' },
-      { kind: 'rampR', count: 1, label: 'Wormhole' },
-    ],
-    time: 80, reward: 800_000,
-  },
-  {
-    id: 'asteroids', name: 'Asteroid Defense', rank: 4, color: '#ff7a2f',
-    brief: 'Clear the Asteroid Field twice before impact.',
-    voice: 'Asteroid storm incoming. Clear the asteroid field.',
-    goals: [{ kind: 'dropBank', count: 2, label: 'Asteroid fields cleared' }],
-    time: 80, reward: 1_000_000,
-  },
-  {
-    id: 'blackhole', name: 'Black Hole Exploration', rank: 5, color: '#b06bff',
-    brief: 'Charge the probe with 15 spins, then dive into the Black Hole twice.',
-    voice: 'Black hole exploration. Charge the probe with the spinner.',
-    goals: [
-      { kind: 'spinner', count: 15, label: 'Probe charge' },
-      { kind: 'blackHole', count: 2, label: 'Black Hole dives' },
-    ],
-    sequential: true, time: 90, reward: 1_400_000,
-  },
-  {
-    id: 'hyperspace', name: 'Hyperspace Travel', rank: 6, color: '#29e3ff',
-    brief: 'Make 3 Hyperspace jumps and finish with an orbit.',
-    voice: 'Hyperspace travel. Make three hyperspace jumps.',
-    goals: [
-      { kind: 'rampL', count: 3, label: 'Hyperspace jumps' },
-      { kind: 'orbit', count: 1, label: 'Orbit' },
-    ],
-    sequential: true, time: 90, reward: 1_800_000,
-  },
-  {
-    id: 'warfare', name: 'Galactic Warfare', rank: 7, color: '#ff3df2',
-    brief: 'Two-ball battle: 4 ramps, 20 bumpers and an Asteroid Field.',
-    voice: 'Galactic warfare. All ships, engage.',
-    goals: [
-      { kind: 'ramp', count: 4, label: 'Ramp strikes' },
-      { kind: 'bumper', count: 20, label: 'Fighters' },
-      { kind: 'dropBank', count: 1, label: 'Asteroid Field' },
-    ],
-    time: 120, reward: 2_500_000, multiball: 2,
+    time: 100, reward: 2_000_000, multiball: 2,
   },
   {
     id: 'final', name: 'Secret Final Mission', rank: 8, color: '#ffcf3a', secret: true,
-    brief: 'Three-ball finale: both ramps twice, an orbit, the Asteroid Field and the Black Hole.',
-    voice: 'Fleet admiral. This is the final mission. Good luck.',
+    brief: 'Three-ball finale: both ramps, the asteroids and the black hole.',
+    voice: 'This is the final mission. Good luck.',
     goals: [
-      { kind: 'rampL', count: 2, label: 'Hyperspace' },
-      { kind: 'rampR', count: 2, label: 'Wormhole' },
-      { kind: 'orbit', count: 1, label: 'Orbit' },
-      { kind: 'dropBank', count: 1, label: 'Asteroid Field' },
-      { kind: 'blackHole', count: 1, label: 'Black Hole' },
+      { kind: 'rampL', count: 1, label: 'Hyperspace' },
+      { kind: 'rampR', count: 1, label: 'Wormhole' },
+      { kind: 'dropBank', count: 1, label: 'Asteroid field' },
+      { kind: 'blackHole', count: 1, label: 'Black hole' },
     ],
     time: 150, reward: 5_000_000, multiball: 3,
   },
@@ -146,9 +137,14 @@ export function applyGoal(p: MissionProgress, kind: GoalKind, n = 1): boolean {
   for (let i = 0; i < p.def.goals.length; i++) {
     if (goalDone(p, i)) continue;
     const g = p.def.goals[i];
-    const match = g.kind === kind || (g.kind === 'ramp' && (kind === 'rampL' || kind === 'rampR'));
+    const match = g.kind === kind
+      || (g.kind === 'ramp' && (kind === 'rampL' || kind === 'rampR'))
+      || (g.kind === 'target' && (kind === 'standup' || kind === 'drop' || kind === 'satellite'))
+      // an orbit counts as a full set of spins
+      || (g.kind === 'spinner' && kind === 'orbit');
+    const add = g.kind === 'spinner' && kind === 'orbit' ? g.count : n;
     if (match) {
-      p.counts[i] = Math.min(goalTarget(p, i), p.counts[i] + n);
+      p.counts[i] = Math.min(goalTarget(p, i), p.counts[i] + add);
       advanced = true;
     }
     if (p.def.sequential) break; // only the first unfinished goal counts

@@ -7,7 +7,7 @@ import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  walls, inserts, RAMPS, BUMPERS, SLINGS, FLIPPERS, FLIPPER_LEN, DROPS, STANDUPS, SATELLITE,
+  walls, inserts, RAMPS, BUMPERS, SLINGS, FLIPPERS, FLIPPER_LEN, DROPS, STANDUPS, SATELLITE, MISSION_TARGETS,
   SPINNER, GATE, ORBIT_GATE, PLUNGER, BLACK_HOLE, offsetPath, type WallDef,
 } from '../table/layout';
 import { BALL_RADIUS, type Ball } from '../physics/world';
@@ -140,6 +140,7 @@ export class TableView {
   private drops: { mesh: THREE.Mesh; y: number }[] = [];
   private standups: THREE.Mesh[] = [];
   private standupMats: THREE.MeshStandardMaterial[] = [];
+  private missionTargets: { mesh: THREE.Mesh; mat: THREE.MeshPhysicalMaterial }[] = [];
   private satMat!: THREE.MeshStandardMaterial;
   private spinner!: THREE.Object3D;
   private gate!: THREE.Object3D;
@@ -588,9 +589,10 @@ export class TableView {
     const rodGeo = new THREE.CylinderGeometry(0.1, 0.1, 1.4, 8);
     const screwGeo = new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
     BUMPERS.forEach((b, i) => {
-      const color = [this.theme.primary, this.theme.accent, this.theme.secondary][i];
+      const color = [this.theme.primary, this.theme.accent, this.theme.secondary, '#ff9a2e', '#ff9a2e'][i];
       const group = new THREE.Group();
       tp(b.x, b.y, 0, group.position);
+      if (b.r < 2.5) group.scale.setScalar(b.r / 2.6);
       const base = new THREE.Mesh(baseGeo, black);
       base.position.y = 0.15;
       const skirt = new THREE.Mesh(skirtGeo, satin);
@@ -753,6 +755,15 @@ export class TableView {
       m.castShadow = true;
       this.table.add(m);
       this.standups.push(m);
+    });
+    // mission select targets: gold faces either side of the black hole
+    MISSION_TARGETS.forEach((t) => {
+      const mat = this.phys({ color: 0xffcf3a, emissive: new THREE.Color(0xffb000), emissiveIntensity: 0.15, roughness: 0.25, clearcoat: 0.8 });
+      const m = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.9, 0.5), mat);
+      tp(t.cx, t.cy, 1.25, m.position);
+      m.castShadow = true;
+      this.table.add(m);
+      this.missionTargets.push({ mesh: m, mat });
     });
     this.satMat = this.std({ color: 0x8cff5a, emissive: new THREE.Color(0x6aff2a), emissiveIntensity: 0.15, roughness: 0.3 });
     const sat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.9, 3.4), this.satMat);
@@ -1163,6 +1174,7 @@ export class TableView {
     this.drops = [];
     this.standups = [];
     this.standupMats = [];
+    this.missionTargets = [];
     this.insertMeshes.clear();
     this.insertInstanced = [];
     this.rampLedTex = [];
@@ -1446,6 +1458,11 @@ export class TableView {
       d.y += (want - d.y) * Math.min(1, rdt * (game.drops[i] ? 22 : 9));
       d.mesh.position.y = d.y;
       d.mesh.visible = d.y > -1.3;
+    });
+    this.missionTargets.forEach((mt, i) => {
+      const fl = game.targetFlash[`missionT${i}`] ?? 0;
+      mt.mat.emissiveIntensity = (game.missionReady && !game.mission ? 0.5 + 0.4 * Math.sin(t * 6 + i * Math.PI) : 0.12) + fl * 3;
+      mt.mesh.position.z = tp(0, MISSION_TARGETS[i].cy + fl * 0.25).z;
     });
     this.standupMats.forEach((m, i) => {
       const fl = game.targetFlash[`standup${i}`] ?? 0;

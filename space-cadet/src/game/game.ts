@@ -2,7 +2,7 @@
  * Game rules: scoring, missions, ranks, multiball, ball save, tilt, modes.
  * Pure logic on top of the physics world — no DOM, so it is unit-testable.
  */
-import { buildTable, RAMPS, PLUNGER, BLACK_HOLE, LANE_X, type TableHandles } from '../table/layout';
+import { buildTable, RAMPS, PLUNGER, BLACK_HOLE, LANE_X, inserts, type TableHandles } from '../table/layout';
 import { BALL_RADIUS, type Ball, type Collider, type SensorEvent, type HitEvent, type FlipperHitEvent } from '../physics/world';
 import {
   MISSIONS, RANKS, applyGoal, missionDone, goalDone, goalTarget,
@@ -17,6 +17,8 @@ export type SfxName =
   | 'missionComplete' | 'missionFail' | 'promotion' | 'jackpot' | 'superJackpot' | 'extraBall'
   | 'multiball' | 'tiltWarn' | 'tilt' | 'nudge' | 'kickback' | 'skillShot' | 'gate' | 'ballBall'
   | 'combo' | 'lock' | 'flipperHit' | 'rampDrop' | 'bonusTick' | 'gameOver';
+
+export type ShowKind = 'flash' | 'sweepUp' | 'chase' | 'radial';
 
 export type GameEvent =
   | { type: 'sfx'; name: SfxName; vol?: number; x?: number; pitch?: number }
@@ -33,7 +35,8 @@ export type GameEvent =
   | { type: 'gameOver'; summary: GameSummary }
   | { type: 'music'; intensity: number }
   | { type: 'haptic'; ms: number }
-  | { type: 'bonus'; lines: { label: string; value: number }[]; total: number; mult: number };
+  | { type: 'bonus'; lines: { label: string; value: number }[]; total: number; mult: number }
+  | { type: 'show'; kind: ShowKind; color: string; duration: number };
 
 export type Phase = 'attract' | 'playing' | 'bonus' | 'gameOver';
 
@@ -65,7 +68,17 @@ export const SCORE = {
   superJackpot: 3_000_000,
   promotion: 100_000,
   lock: 150_000,
+  missionTarget: 5_000,
+  bumperLevel: 50_000,
+  hurryStart: 500_000,
+  hurryMin: 100_000,
 };
+
+/** bumper hits per bumper level */
+const BUMPER_LEVEL_HITS = 12;
+const HURRY_TIME = 20;
+/** a lit mission starts by itself after this many seconds of play */
+const MISSION_AUTOSTART = 25;
 
 const SKILL_WINDOW = 4;
 
@@ -108,6 +121,19 @@ export class Game {
   missionCooldown = 0;
   missionsThisGame = 0;
   noDrainMissions = 0;
+  /** missions finished in the current loop (indices into MISSIONS) */
+  missionsDone = new Set<number>();
+  /** index into offeredMissions of the mission the player has picked */
+  missionSel = 0;
+  missionWait = 0;
+  lastSelect = -1;
+  bumperLevel = 0;
+  bumperLevelHits = 0;
+  hurry = 0;
+  hurryTime = 0;
+  rampsForLock = 0;
+  jackpotValue = 1_000_000;
+  show: { kind: ShowKind; color: string; t: number; duration: number } | null = null;
 
   // table state
   lanes = [false, false, false];
@@ -166,7 +192,7 @@ export class Game {
 
   lights: Lights = {};
   rampFlash = { rampL: 0, rampR: 0 };
-  bumperFlash = [0, 0, 0];
+  bumperFlash = [0, 0, 0, 0, 0];
   slingFlash = [0, 0];
   targetFlash: Record<string, number> = {};
   promotionGlow = 0;
@@ -224,7 +250,10 @@ export class Game {
     this.missionIndex = o.mode === 'campaign' ? o.campaign?.mission ?? 0 : 0;
     this.missionLoop = o.mode === 'campaign' ? o.campaign?.loop ?? 0 : 0;
     this.mission = null;
+    this.missionsDone = new Set(Array.from({ length: this.missionIndex % MISSIONS.length }, (_, i) => i));
+    this.missionSel = 0;
     this.missionReady = true;
+    this.missionWait = 0;
     this.kickbackLit = true;
     this.elapsed = 0;
     this.emit({ type: 'rank', rank: this.rank });
@@ -400,16 +429,38 @@ export class Game {
     this.emit({ type: 'slowmo', duration });
   }
 
+  lightShow(kind: ShowKind, color: string, duration = 1.2) {
+    this.show = { kind, color, t: 0, duration };
+    this.emit({ type: 'show', kind, color, duration });
+  }
+
+  /** the (up to) three missions on offer: the first unfinished ones, the secret one last */
+  get offeredMissions(): number[] {
+    const out: number[] = [];
+    const finalIdx = MISSIONS.length - 1;
+    for (let i = 0; i < finalIdx && out.length < 3; i++) if (!this.missionsDone.has(i)) out.push(i);
+    if (out.length === 0) out.push(finalIdx);
+    return out;
+  }
+
   private missionEvent(kind: GoalKind, n = 1) {
     if (!this.mission || this.tilted) return;
     const m = this.mission;
     const before = m.def.goals.map((_, i) => goalDone(m, i));
+    const counts = [...m.counts];
     if (applyGoal(m, kind, n)) {
       const idx = m.def.goals.findIndex((_, i) => !before[i] && goalDone(m, i));
       if (missionDone(m)) this.completeMission();
       else if (idx >= 0) {
         this.emit({ type: 'message', text: m.def.goals[idx].label.toUpperCase(), sub: 'OBJECTIVE COMPLETE', time: 1.6, color: m.def.color });
         this.emit({ type: 'sfx', name: 'laneComplete' });
+      } else {
+        // show progress on every step, so each hit visibly counts
+        const i = m.counts.findIndex((c, k) => c !== counts[k]);
+        if (i >= 0) {
+          const left = goalTarget(m, i) - m.counts[i];
+          this.emit({ type: 'message', text: `${m.def.goals[i].label.toUpperCase()} ${m.counts[i]}/${goalTarget(m, i)}`, sub: `${left} TO GO`, time: 0.9, color: m.def.color, priority: 0 });
+        }
       }
     }
   }
@@ -432,9 +483,17 @@ export class Game {
         this.bumperFlash[i] = 1;
         this.gs.bumpers++;
         this.bonusCounts.bumpers++;
-        this.addScore(SCORE.bumper * (this.opts.daily?.modifier.bumperMult ?? 1), (c as { x: number }).x, (c as { y: number }).y);
+        this.addScore(SCORE.bumper * (1 + this.bumperLevel) * (this.opts.daily?.modifier.bumperMult ?? 1), (c as { x: number }).x, (c as { y: number }).y);
+        if (!this.tilted && ++this.bumperLevelHits >= BUMPER_LEVEL_HITS) {
+          this.bumperLevelHits = 0;
+          if (this.bumperLevel < 5) this.bumperLevel++;
+          this.addScore(SCORE.bumperLevel * this.bumperLevel, 25, 80, 'BUMPERS UP');
+          this.emit({ type: 'message', text: `BUMPERS LEVEL ${this.bumperLevel + 1}`, sub: `${(SCORE.bumper * (1 + this.bumperLevel)).toLocaleString('en-US')} PER HIT`, time: 1.8, color: '#ff9a2e', priority: 1 });
+          this.emit({ type: 'sfx', name: 'laneComplete' });
+          this.lightShow('radial', '#ff9a2e', 1);
+        }
         this.emit({ type: 'sfx', name: 'bumper', vol: 1, x: pan, pitch: 0.9 + i * 0.08 });
-        this.emit({ type: 'fx', kind: 'bumper', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, color: '#29e3ff' });
+        this.emit({ type: 'fx', kind: 'bumper', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, color: i >= 3 ? '#ff9a2e' : '#29e3ff' });
         this.emit({ type: 'haptic', ms: 18 });
         this.missionEvent('bumper');
         break;
@@ -467,9 +526,11 @@ export class Game {
           if (this.standups.every((s) => s)) {
             this.standups = [false, false, false];
             this.addScore(SCORE.standupBank, 10, 62, 'TARGET BANK');
-            this.emit({ type: 'message', text: 'TARGET PRACTICE', sub: 'BANK COMPLETE · BONUS X+1', time: 2, color: '#5affc8' });
-            this.bonusMult = Math.min(10, this.bonusMult + 1);
+            this.emit({ type: 'message', text: 'TARGET BANK', sub: `BONUS ${Math.min(6, this.bonusMult + 1)}X`, time: 2, color: '#5affc8' });
+            this.bonusMult = Math.min(6, this.bonusMult + 1);
             this.emit({ type: 'sfx', name: 'laneComplete' });
+            this.lightShow('chase', '#5affc8', 1);
+            this.lightLock();
             this.missionEvent('standupBank');
           }
         }
@@ -482,6 +543,23 @@ export class Game {
         this.emit({ type: 'fx', kind: 'spark', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, color: '#8cff5a' });
         this.missionEvent('satellite');
         break;
+      case 'missionTarget': {
+        const i = +c.id.slice(-1);
+        this.targetFlash[c.id] = 1;
+        this.addScore(SCORE.missionTarget, b.x, b.y);
+        this.emit({ type: 'sfx', name: 'standup', x: pan, pitch: 1.15 });
+        this.emit({ type: 'fx', kind: 'spark', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, color: '#ffcf3a' });
+        if (this.mission) this.missionEvent('target');
+        else if (this.missionReady && !this.tilted && this.elapsed - this.lastSelect > 0.6) {
+          this.lastSelect = this.elapsed;
+          const offer = this.offeredMissions;
+          this.missionSel = (this.missionSel + (i === 0 ? offer.length - 1 : 1)) % offer.length;
+          const def = MISSIONS[offer[this.missionSel]];
+          this.missionWait = 0;
+          this.emit({ type: 'message', text: def.secret && this.rank < 8 ? 'CLASSIFIED' : def.name.toUpperCase(), sub: `${def.brief.toUpperCase()} · BLACK HOLE STARTS`, time: 2.4, color: def.color, priority: 1 });
+        }
+        break;
+      }
       case 'gate':
         break;
       case 'post':
@@ -512,7 +590,11 @@ export class Game {
       this.gs.dropBanks++;
       this.addScore(SCORE.dropBank, 44, 44, 'ASTEROID FIELD');
       this.kickbackLit = true;
-      this.emit({ type: 'message', text: 'ASTEROIDS DESTROYED', sub: 'KICKBACK ARMED', time: 2, color: '#ff7a2f' });
+      this.hurry = SCORE.hurryStart * (1 + this.missionLoop);
+      this.hurryTime = HURRY_TIME;
+      this.emit({ type: 'message', text: 'HURRY-UP', sub: `SHOOT THE BLACK HOLE FOR ${this.hurry.toLocaleString('en-US')}`, time: 2.4, color: '#ff7a2f', priority: 2 });
+      this.emit({ type: 'voice', text: 'Hurry up!' });
+      this.lightShow('sweepUp', '#ff7a2f', 1.2);
       this.emit({ type: 'sfx', name: 'laneComplete' });
       this.emit({ type: 'fx', kind: 'shockwave', x: 46, y: 43, color: '#ff7a2f' });
       this.dropResetTimer = 1.6;
@@ -563,7 +645,7 @@ export class Game {
         if (e.dir > 0) {
           if (!this.ballInPlay) {
             this.ballInPlay = true;
-            const save = this.opts.daily?.modifier.ballSave ?? 10;
+            const save = this.opts.daily?.modifier.ballSave ?? (this.ballNumber <= 1 ? 15 : 10);
             if (!this.multiball) this.ballSaveTime = Math.max(this.ballSaveTime, save);
             this.skillTimer = SKILL_WINDOW;
           }
@@ -663,8 +745,10 @@ export class Game {
     if (this.multiball && this.jackpotsLit[id]) {
       this.jackpotsLit[id] = false;
       this.gs.jackpots++;
-      this.addScore(SCORE.jackpot, b.x, b.y, 'JACKPOT');
-      this.emit({ type: 'message', text: 'JACKPOT', sub: '1,000,000', time: 2.2, color: '#ff3df2', priority: 2 });
+      const got = this.addScore(this.jackpotValue, b.x, b.y, 'JACKPOT');
+      this.jackpotValue += 250_000;
+      this.emit({ type: 'message', text: 'JACKPOT', sub: got.toLocaleString('en-US'), time: 2.2, color: '#ff3df2', priority: 2 });
+      this.lightShow('flash', '#ff3df2', 1.2);
       this.emit({ type: 'sfx', name: 'jackpot' });
       this.emit({ type: 'voice', text: 'Jackpot!' });
       this.emit({ type: 'fx', kind: 'jackpot', x: b.x, y: b.y, color: '#ff3df2' });
@@ -678,16 +762,17 @@ export class Game {
       this.emit({ type: 'message', text: name, sub: `${this.gs.ramps} RAMP${this.gs.ramps === 1 ? '' : 'S'}`, time: 1.2, color });
     }
     // lock lighting: both ramps
-    if (!this.multiball && !this.lockLit) {
-      this.rampsSinceLock[id] = true;
-      if (this.rampsSinceLock.rampL && this.rampsSinceLock.rampR) {
-        this.lockLit = true;
-        this.rampsSinceLock = { rampL: false, rampR: false };
-        this.emit({ type: 'message', text: 'LOCK IS LIT', sub: 'SHOOT THE BLACK HOLE', time: 2, color: '#5affc8' });
-        this.emit({ type: 'voice', text: 'Lock is lit.' });
-      }
-    }
+    if (!this.multiball && !this.lockLit && ++this.rampsForLock >= 2) this.lightLock();
+    this.lightShow('sweepUp', color, 0.8);
     this.missionEvent(id);
+  }
+
+  private lightLock() {
+    if (this.multiball || this.lockLit) return;
+    this.lockLit = true;
+    this.rampsForLock = 0;
+    this.emit({ type: 'message', text: 'LOCK IS LIT', sub: 'SHOOT THE BLACK HOLE', time: 2, color: '#5affc8', priority: 1 });
+    this.emit({ type: 'voice', text: 'Lock is lit.' });
   }
 
   private orbitMade(b: Ball) {
@@ -739,6 +824,15 @@ export class Game {
       this.jackpotsLit = { rampL: true, rampR: true };
       hold = 2;
     }
+    if (this.hurry > 0) {
+      const got = this.addScore(this.hurry, BLACK_HOLE.x, BLACK_HOLE.y, 'HURRY-UP');
+      this.hurry = 0;
+      this.hurryTime = 0;
+      this.emit({ type: 'message', text: 'HURRY-UP COLLECTED', sub: got.toLocaleString('en-US'), time: 2.4, color: '#ff7a2f', priority: 3 });
+      this.emit({ type: 'sfx', name: 'jackpot' });
+      this.lightShow('flash', '#ff7a2f', 1.2);
+      hold = Math.max(hold, 1.8);
+    }
     if (this.extraBallLit) {
       this.extraBallLit = false;
       this.awardExtraBall('EXTRA BALL');
@@ -754,6 +848,7 @@ export class Game {
       this.emit({ type: 'sfx', name: 'lock' });
       if (this.locks >= 2) {
         this.locks = 0;
+        this.jackpotValue = 1_000_000 * (1 + this.missionLoop);
         hold = Math.max(hold, 1.8);
         this.startMultiball(3, 'MULTIBALL');
       } else {
@@ -789,11 +884,13 @@ export class Game {
   // -------------------------------------------------------------------------
 
   get nextMissionDef() {
-    return MISSIONS[this.missionIndex % MISSIONS.length];
+    const offer = this.offeredMissions;
+    return MISSIONS[offer[this.missionSel % offer.length]];
   }
 
   private startMission() {
     const def = this.nextMissionDef;
+    this.missionWait = 0;
     const loopDifficulty = 1 + this.missionLoop * 0.5;
     const campaignHard = this.opts.mode === 'campaign' ? 1 + this.missionLoop * 0.25 : 1;
     this.mission = {
@@ -809,6 +906,9 @@ export class Game {
     this.emit({ type: 'sfx', name: 'missionStart' });
     this.emit({ type: 'music', intensity: this.musicIntensity() });
     if (def.multiball) this.startMultiball(def.multiball, def.name.toUpperCase());
+    // a few seconds of ball save so a mission never ends on the first shot
+    this.ballSaveTime = Math.max(this.ballSaveTime, 6);
+    this.lightShow('radial', def.color, 1.2);
   }
 
   private completeMission() {
@@ -826,8 +926,12 @@ export class Game {
     this.emit({ type: 'sfx', name: 'missionComplete' });
     this.emit({ type: 'fx', kind: 'promotion', x: 25, y: 50, color: def.color, power: 1 + Math.min(this.rank + 1, 8) * 0.25 + this.missionLoop * 0.5 });
     this.slowmo(1.3);
+    this.lightShow('flash', def.color, 1.6);
     this.missionIndex++;
-    if (this.missionIndex % MISSIONS.length === 0) {
+    this.missionsDone.add(MISSIONS.indexOf(def));
+    this.missionSel = 0;
+    if (this.missionsDone.size >= MISSIONS.length) {
+      this.missionsDone.clear();
       this.missionLoop++;
       if (this.opts.mode === 'campaign' || this.missionLoop === 1) {
         this.emit({ type: 'message', text: 'ALL MISSIONS COMPLETE', sub: 'THE GALAXY IS SAFE · ELITE MISSIONS UNLOCKED', time: 4, color: '#ffcf3a', priority: 3 });
@@ -842,7 +946,7 @@ export class Game {
       this.emit({ type: 'message', text: `PROMOTED`, sub: RANKS[this.rank].toUpperCase(), time: 3, color: '#ffcf3a', priority: 3 });
       this.emit({ type: 'voice', text: `Mission complete. You have been promoted to ${RANKS[this.rank]}.` });
       this.emit({ type: 'sfx', name: 'promotion' });
-      if ([2, 5, 7].includes(this.rank)) {
+      if ([2, 4, 6].includes(this.rank)) {
         this.extraBallLit = true;
         this.emit({ type: 'message', text: 'EXTRA BALL LIT', sub: 'SHOOT THE BLACK HOLE', time: 2.5, color: '#ffcf3a', priority: 2 });
       }
@@ -855,8 +959,10 @@ export class Game {
       this.shield = Math.min(3, this.shield + 1);
       this.ballSaveTime = Math.max(this.ballSaveTime, 8);
     }
-    this.missionCooldown = 3;
+    this.missionCooldown = 2;
     this.emit({ type: 'music', intensity: this.musicIntensity() });
+    // every finished mission lights the lock, so multiball comes often
+    this.lightLock();
   }
 
   private failMission(reason = 'TIME UP') {
@@ -867,7 +973,7 @@ export class Game {
     this.emit({ type: 'message', text: 'MISSION FAILED', sub: reason, time: 2.5, color: '#ff3b5c', priority: 2 });
     this.emit({ type: 'sfx', name: 'missionFail' });
     if (!this.tilted) this.emit({ type: 'voice', text: 'Mission failed. Regroup and try again.' });
-    this.missionCooldown = 3;
+    this.missionCooldown = 2;
     this.emit({ type: 'music', intensity: this.musicIntensity() });
   }
 
@@ -1086,12 +1192,29 @@ export class Game {
       if (this.missionCooldown <= 0 && !this.mission && !this.tilted) {
         this.missionReady = true;
         const next = this.nextMissionDef;
-        this.emit({ type: 'message', text: 'MISSION READY', sub: `${next.secret && this.rank < 8 ? 'CLASSIFIED' : next.name.toUpperCase()} · SHOOT THE BLACK HOLE`, time: 2.2, color: next.color });
+        this.emit({ type: 'message', text: 'PICK A MISSION', sub: `${next.secret && this.rank < 8 ? 'CLASSIFIED' : next.name.toUpperCase()} · MISSION TARGETS CHANGE IT`, time: 2.2, color: next.color });
       }
     }
     if (this.mission && !inShooter && !this.holeBall) {
       this.mission.timeLeft -= dt;
       if (this.mission.timeLeft <= 0) this.failMission();
+    }
+    if (this.hurry > 0 && !inShooter && !this.holeBall) {
+      this.hurryTime -= dt;
+      const start = SCORE.hurryStart * (1 + this.missionLoop), min = SCORE.hurryMin * (1 + this.missionLoop);
+      this.hurry = Math.round((min + (start - min) * Math.max(0, this.hurryTime / HURRY_TIME)) / 1000) * 1000;
+      if (this.hurryTime <= 0) this.hurry = 0;
+    }
+    if (this.missionReady && !this.mission && !this.tilted && !inShooter && this.ballInPlay) {
+      this.missionWait += dt;
+      if (this.missionWait >= MISSION_AUTOSTART && !this.holeBall) {
+        this.emit({ type: 'message', text: 'MISSION AUTO-START', time: 1.2, color: '#ffcf3a' });
+        this.startMission();
+      }
+    }
+    if (this.show) {
+      this.show.t += dt;
+      if (this.show.t >= this.show.duration) this.show = null;
     }
     if (this.dropResetTimer > 0) {
       this.dropResetTimer -= dt;
@@ -1227,10 +1350,14 @@ export class Game {
     const attract = this.phase === 'attract' || this.phase === 'gameOver';
     for (let i = 0; i < 9; i++) {
       L[`rank${i}`] = attract ? (Math.floor(time * 6) % 9 === i ? 1 : 0.1) : i < this.rank ? 1 : i === this.rank ? slow : 0.08;
-      const mi = this.missionIndex % 9;
+      const offer = this.offeredMissions;
+      const active = this.mission ? MISSIONS.indexOf(this.mission.def) : -1;
       L[`mission${i}`] = attract
         ? (Math.floor(time * 6 + i) % 3 === 0 ? 1 : 0.1)
-        : this.mission && i === mi ? fast : i < mi || this.missionLoop > 0 ? 0.9 : this.missionReady && i === mi ? blink : 0.08;
+        : i === active ? fast
+          : this.missionsDone.has(i) ? 0.9
+            : this.missionReady && i === offer[this.missionSel % offer.length] ? blink
+              : offer.includes(i) ? 0.3 : 0.08;
     }
     L.shootAgain = this.ballSaveTime > 0 ? (this.ballSaveTime < 3 ? fast : 1) : this.shield > 0 ? slow : 0.06;
     const missionKinds = new Set<string>();
@@ -1250,7 +1377,29 @@ export class Game {
     L.arrowRampL = wantL ? fast : Math.max(0.12, this.rampFlash.rampL);
     L.arrowRampR = wantR ? fast : Math.max(0.12, this.rampFlash.rampR);
     L.arrowOrbit = missionKinds.has('orbit') ? fast : 0.12;
-    L.arrowHole = (this.missionReady && !this.mission) || missionKinds.has('blackHole') || this.lockLit || this.extraBallLit || this.superJackpotLit ? blink : 0.1;
+    const holeLit = (this.missionReady && !this.mission) || missionKinds.has('blackHole') || this.lockLit || this.extraBallLit || this.superJackpotLit || this.hurry > 0;
+    L.arrowHole = this.hurry > 0 ? fast : holeLit ? blink : 0.1;
+    // chevrons chase toward a lit shot
+    const chase = (id: string, lit: boolean) => {
+      for (let k = 1; k <= 2; k++) L[`${id}_${k}`] = lit ? ((Math.floor(time * 9) % 3) === 3 - k ? 1 : 0.15) : 0.08;
+    };
+    chase('arrowRampL', wantL || this.lockLit);
+    chase('arrowRampR', wantR || this.lockLit);
+    chase('arrowOrbit', missionKinds.has('orbit') || missionKinds.has('spinner'));
+    for (let i = 0; i < 2; i++) {
+      L[`missionTL${i}`] = this.mission ? (missionKinds.has('target') ? blink : 0.1) : this.missionReady ? (Math.floor(time * 4) % 2 === i ? 1 : 0.25) : 0.1;
+      L[`missionTL${i}`] = Math.max(L[`missionTL${i}`], this.targetFlash[`missionT${i}`] ?? 0);
+    }
+    // black hole ring: idles with a slow chase, spins fast when the hole is lit
+    for (let i = 0; i < 28; i++) {
+      const speed = holeLit ? 18 : 5;
+      L[`ring${i}`] = attract ? (Math.floor(time * 10 - i) % 7 === 0 ? 1 : 0.12) : (Math.floor(time * speed + i) % 7 === 0 ? 1 : holeLit ? 0.25 : 0.1);
+    }
+    // asteroid belt: chases up after each hit in the right bumper pair, shows the bumper level otherwise
+    const beltHit = Math.max(this.bumperFlash[3] ?? 0, this.bumperFlash[4] ?? 0);
+    for (let i = 0; i < 7; i++) L[`belt${i}`] = beltHit > 0.1 ? (Math.floor(time * 16) % 7 === i ? 1 : 0.3) : i < this.bumperLevel + 1 ? 0.8 : 0.1;
+    L.arrowBelt = missionKinds.has('bumper') ? fast : 0.12 + beltHit;
+    for (let i = 0; i < 5; i++) L[`bonusX${i}`] = this.bonusMult >= i + 2 ? 1 : 0.1;
     L.lock0 = this.locks >= 1 ? 1 : this.lockLit ? blink : 0.08;
     L.lock1 = this.locks >= 2 ? 1 : this.lockLit && this.locks === 1 ? blink : 0.08;
     L.extraBall = this.extraBallLit ? blink : 0.08;
@@ -1265,6 +1414,19 @@ export class Game {
     L.satelliteL = missionKinds.has('satellite') ? fast : 0.15 + (this.targetFlash['satellite'] ?? 0);
     L.inlaneL = L.inlaneR = 0.3;
     L.outlaneL = L.outlaneR = 0.25;
+    // light shows play over everything for a moment
+    const sh = this.show;
+    if (sh && !off) {
+      const p = sh.t / sh.duration;
+      for (const ins of inserts) {
+        let v = 0;
+        if (sh.kind === 'flash') v = Math.sin(sh.t * 30) > 0 ? 1 : 0;
+        else if (sh.kind === 'sweepUp') v = Math.abs(ins.y / 100 - p * 1.3) < 0.12 ? 1 : 0;
+        else if (sh.kind === 'radial') v = Math.abs(Math.hypot(ins.x - BLACK_HOLE.x, ins.y - BLACK_HOLE.y) / 70 - p) < 0.08 ? 1 : 0;
+        else v = (Math.floor(sh.t * 14) + Math.round(ins.x + ins.y)) % 4 === 0 ? 1 : 0;
+        L[ins.id] = Math.max(L[ins.id] ?? 0, v);
+      }
+    }
     if (off && !attract) for (const k in L) L[k] = 0;
     return L;
   }

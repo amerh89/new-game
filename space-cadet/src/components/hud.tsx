@@ -130,13 +130,14 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
           const next = g.nextMissionDef;
           const nm = next.secret && g.rank < 8 ? 'CLASSIFIED' : next.name.toUpperCase();
           mHtml = g.missionReady
-            ? `<div class="m-name" style="color:${next.color}">MISSION READY</div><div class="ready">${esc(nm)} · SHOOT BLACK HOLE</div>`
+            ? `<div class="m-name" style="color:${next.color}">PICK A MISSION: ${esc(nm)}</div><div class="ready">GOLD TARGETS CHANGE IT · BLACK HOLE STARTS · AUTO-START ${Math.max(0, Math.ceil(25 - g.missionWait))}s</div>`
             : `<div class="ready">NEXT: ${esc(nm)}</div>`;
         }
         set('mission', missionRef.current, mHtml, true);
         let status = '';
         if (g.tilted) status = 'TILT';
         else if (g.ballSaveTime > 0 && g.ballInPlay) status = `BALL SAVE ${Math.ceil(g.ballSaveTime)}`;
+        else if (g.hurry > 0) status = `HURRY-UP ${fmt(g.hurry)} · BLACK HOLE`;
         else if (g.multiball) status = `MULTIBALL · ${g.ballsInPlay + g.autoLaunchQueue} BALLS`;
         else if (g.combo >= 2) status = `COMBO x${g.combo}`;
         set('status', statusRef.current, status);

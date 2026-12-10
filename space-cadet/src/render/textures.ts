@@ -1,7 +1,7 @@
 /** Procedural, original artwork drawn to canvases (no external image assets). */
 import * as THREE from 'three';
 import {
-  inserts, RAMPS, RANK_NAMES, BLACK_HOLE, LANE_X, DROPS, STANDUPS, SATELLITE, walls, TABLE,
+  inserts, RAMPS, RANK_NAMES, BLACK_HOLE, LANE_X, DROPS, STANDUPS, SATELLITE, MISSION_TARGETS, walls, TABLE,
 } from '../table/layout';
 import type { Theme } from '../game/profile';
 
@@ -279,12 +279,16 @@ export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
   text('HYPERSPACE', 15.6, 39.8, 1.15, RAMPS[0].color, 0.16);
   text('WORMHOLE', 34.6, 40.4, 1.15, RAMPS[1].color, -0.15);
   text('BLACK HOLE', 25, 71.2, 0.7, '#d8c4ff', 0, 'center', 700);
-  text('LOCK', 19.4, 57.3, 0.7, '#5affc8', 0, 'center', 600, false);
-  text('LOCK', 30.6, 57.3, 0.7, '#5affc8', 0, 'center', 600, false);
-  text('EXTRA BALL', 19.0, 50.0, 0.7, '#ffcf3a', 0, 'center', 600, false);
-  text('SUPER JACKPOT', 31.0, 50.0, 0.7, '#ff7af5', 0, 'center', 600, false);
+  text('LOCK', 21.7, 51.8, 0.6, '#5affc8', 0, 'center', 600, false);
+  text('LOCK', 28.3, 51.8, 0.6, '#5affc8', 0, 'center', 600, false);
+  MISSION_TARGETS.forEach((m) => text('MISSION', m.cx, 54.6, 0.62, '#ffe08a', 0, 'center', 700, false));
+  text('ASTEROID BELT', 37.0, 66, 0.8, '#ffb46a', Math.PI / 2 - 0.12, 'center');
+  ['2X', '3X', '4X', '5X', '6X'].forEach((l, i) => text(l, 18.6, 27.2 + i * 2.6, 0.55, '#ffc48a', 0, 'right', 600, false));
+  text('BONUS', 20.4, 41.0, 0.55, '#ffc48a', 0, 'center', 700, false);
+  text('EXTRA BALL', 19.0, 50.0, 0.62, '#ffcf3a', 0, 'center', 600, false);
+  text('SUPER JACKPOT', 31.0, 50.0, 0.62, '#ff7af5', 0, 'center', 600, false);
   text('KICKBACK', 2.6, 20.2, 0.62, '#ffcf3a', 0, 'center', 600, false);
-  text('ORBIT', 2.85, 37.6, 0.75, '#8cff5a', 0, 'center', 700, false);
+  text('ORBIT', 2.85, 33.4, 0.7, '#8cff5a', 0, 'center', 700, false);
   text('ASTEROID FIELD', 42.3, 43.5, 0.95, '#ff9a5a', Math.PI / 2 - 0.15, 'center');
   text('TARGET PRACTICE', 10.0, 62, 0.95, '#5affc8', -Math.PI / 2, 'center');
   text('SATELLITE', 45.2, 66, 0.8, '#8cff5a', Math.PI / 2, 'center');
