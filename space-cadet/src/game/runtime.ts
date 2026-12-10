@@ -141,6 +141,10 @@ export class GameRuntime {
     const { w, h, dpr } = this.css;
     const portrait = w / h < 0.8;
     view.safeTop = portrait && this.state !== 'menu' ? Math.max(56, (this.hud?.hudTopHeight ?? 0) + 6) : 0;
+    // wide screens: the info panel sits on the right, so the table is framed in the space left of it
+    const panel = !portrait && this.state !== 'menu' ? this.hud?.panelWidth ?? 0 : 0;
+    view.safeRight = panel;
+    document.documentElement.style.setProperty('--panel-w', `${Math.round(panel)}px`);
     view.safeBottom = 0;
     view.resize(w, h, dpr);
   }

@@ -48,9 +48,52 @@ canvas.game-canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; di
   backdrop-filter: blur(8px) saturate(1.1);
   -webkit-backdrop-filter: blur(8px) saturate(1.1);
 }
-.hud-left, .hud-right { position: absolute; top: calc(14px + var(--safe-t)); padding: 12px 16px; min-width: 210px; max-width: 300px; }
-.hud-left { left: calc(14px + var(--safe-l)); }
-.hud-right { right: calc(14px + var(--safe-r)); }
+.dmd-panel {
+  /* the machine's info panel: brushed-steel frame, smoked glass, orange dot-matrix displays */
+  position: absolute; top: calc(12px + var(--safe-t)); right: calc(12px + var(--safe-r)); bottom: calc(12px + var(--safe-b));
+  width: clamp(250px, 25vw, 360px); padding: 14px 16px; display: flex; flex-direction: column; gap: 10px;
+  background: linear-gradient(180deg, rgba(20, 20, 24, 0.92), rgba(6, 6, 8, 0.92));
+  border: 2px solid transparent; border-radius: 12px;
+  background-clip: padding-box;
+  box-shadow: 0 0 0 1px rgba(210, 215, 225, 0.35), 0 10px 30px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+}
+.dp-title { text-align: center; line-height: 1.05; }
+.dp-title span {
+  display: block; font: 900 clamp(18px, 2.1vw, 26px) Orbitron, sans-serif; letter-spacing: 0.06em; font-style: italic;
+  background: linear-gradient(180deg, #fff, #c6cfe0 45%, #59637a 52%, #a9b4ca 60%, #f2f6ff); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 0 6px var(--c1)) drop-shadow(0 2px 0 rgba(0, 0, 0, 0.8));
+}
+.dp-title small { display: block; font: 700 10px Orbitron, sans-serif; letter-spacing: 0.4em; color: var(--amber); margin-top: 4px; }
+.dp-score { font-size: clamp(30px, 3.2vw, 44px); padding: 8px 8px; }
+.dp-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dp-ball { font: 700 13px 'Share Tech Mono', monospace; letter-spacing: 0.12em; color: var(--amber); text-shadow: 0 0 6px rgba(255, 140, 30, 0.6); }
+.dmd-msg {
+  position: relative; min-height: 76px; padding: 10px 10px; border-radius: 6px; text-align: center;
+  display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  color: var(--mc, var(--amber));
+  background-color: #0a0603;
+  background-image: radial-gradient(rgba(255, 140, 40, 0.08) 35%, transparent 40%);
+  background-size: 3px 3px;
+  box-shadow: inset 0 0 0 1px rgba(255, 140, 40, 0.18), inset 0 2px 10px rgba(0, 0, 0, 0.85);
+  font-family: 'Share Tech Mono', monospace; text-transform: uppercase;
+}
+.dmd-msg::after {
+  content: ''; position: absolute; inset: 0; border-radius: 6px; pointer-events: none;
+  background-image: linear-gradient(90deg, rgba(10, 6, 3, 0.5) 1px, transparent 1px), linear-gradient(0deg, rgba(10, 6, 3, 0.5) 1px, transparent 1px);
+  background-size: 3px 3px;
+}
+.dmd-msg .dm-top { font-size: clamp(18px, 1.9vw, 24px); letter-spacing: 0.06em; text-shadow: 0 0 8px currentColor; line-height: 1.1; }
+.dmd-msg .dm-bot { font-size: clamp(11px, 1vw, 13px); letter-spacing: 0.08em; opacity: 0.9; text-shadow: 0 0 6px currentColor; line-height: 1.25; }
+.dmd-msg.flash { animation: dmdFlash 0.5s ease-out; }
+@keyframes dmdFlash { 0% { filter: brightness(2.4); } 100% { filter: brightness(1); } }
+.mission .offer { display: flex; flex-direction: column; padding: 5px 8px; margin-top: 4px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.08); color: var(--muted); }
+.mission .offer span { font: 700 11px Orbitron, sans-serif; letter-spacing: 0.06em; }
+.mission .offer small { font: 500 11px var(--ui); margin-top: 2px; }
+.mission .offer.sel { border-color: var(--oc); color: #fff; box-shadow: 0 0 0 1px var(--oc), 0 0 12px color-mix(in srgb, var(--oc) 35%, transparent); }
+.mission .offer.sel span { color: var(--oc); }
+.mission .offer.sel span::before { content: '▶ '; }
+.dp-foot { margin-top: auto; display: flex; justify-content: space-between; gap: 8px; }
 .lbl { font: 600 10px var(--ui); letter-spacing: 0.2em; color: var(--muted); }
 .sub { font: 500 11px var(--ui); letter-spacing: 0.06em; color: var(--muted); margin-top: 6px; }
 .digits {
@@ -100,7 +143,7 @@ canvas.game-canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; di
 .mission .ready { color: var(--muted); }
 
 .banner {
-  position: absolute; left: 50%; top: calc(8% + var(--safe-t)); transform: translateX(-50%) scale(0.9);
+  position: absolute; left: calc((100vw - var(--panel-w, 0px)) / 2); top: calc(10% + var(--safe-t)); transform: translateX(-50%) scale(0.9);
   text-align: center; opacity: 0; transition: opacity 0.18s, transform 0.18s; max-width: 92vw;
   padding: 10px 26px; border-radius: 12px;
   background: radial-gradient(ellipse at center, rgba(0,0,0,0.55), rgba(0,0,0,0) 72%);
@@ -111,16 +154,14 @@ canvas.game-canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; di
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.6), 0 0 18px var(--bc, var(--c1));
 }
 .banner .b-sub { font-size: clamp(10px, 1.4vw, 14px); letter-spacing: 0.2em; color: var(--bc, var(--c1)); margin-top: 4px; text-shadow: 0 0 6px rgba(0,0,0,0.9); }
-.status {
-  position: absolute; left: 50%; bottom: calc(14px + var(--safe-b)); transform: translateX(-50%);
-  font-size: 11px; letter-spacing: 0.2em; color: #5affc8; text-shadow: 0 0 8px #5affc8; white-space: nowrap;
-}
+.status { font-size: 11px; letter-spacing: 0.16em; color: #5affc8; text-shadow: 0 0 8px #5affc8; text-align: center; }
+.status:empty { display: none; }
 .tiltbar { position: absolute; left: 50%; bottom: calc(34px + var(--safe-b)); width: 120px; height: 4px; transform: translateX(-50%); background: rgba(255,255,255,0.06); border-radius: 3px; overflow: hidden; opacity: 0; transition: opacity 0.3s; }
 .tiltbar.show { opacity: 1; }
 .tiltbar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--danger)); }
 .fps { position: absolute; left: 50%; top: calc(4px + var(--safe-t)); transform: translateX(-50%); font: 11px 'Share Tech Mono', monospace; color: #8f8; }
 .pause-btn {
-  pointer-events: auto; position: absolute; right: calc(14px + var(--safe-r)); bottom: calc(14px + var(--safe-b));
+  pointer-events: auto; position: absolute; right: calc(14px + var(--safe-r) + var(--panel-w, 0px)); bottom: calc(14px + var(--safe-b));
   width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(210, 215, 225, 0.35); background: radial-gradient(circle at 50% 30%, #3a3a40, #111114); color: var(--text); box-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
   font: 700 14px Orbitron, sans-serif; display: none; z-index: 5;
 }
@@ -240,25 +281,25 @@ table.lb tr.me td { color: var(--gold); }
 
 /* ------------------------------------------------------- responsive layout */
 @media (max-aspect-ratio: 4/5) {
-  .hud-left, .hud-right { top: calc(6px + var(--safe-t)); min-width: 0; padding: 7px 10px; border-radius: 10px; }
-  .hud-left { left: calc(6px + var(--safe-l)); max-width: 52vw; }
-  .hud-right { right: calc(6px + var(--safe-r)); max-width: 46vw; }
-  .digits { font-size: 22px; padding: 2px 6px; }
-  .hud-left .lbl, .hud-right .lbl, #hiscore, #mode-label { display: none; }
-  .row { margin-top: 4px; gap: 6px; }
+  .dmd-panel {
+    left: calc(6px + var(--safe-l)); right: calc(6px + var(--safe-r)); top: calc(6px + var(--safe-t)); bottom: auto; width: auto;
+    padding: 8px 10px; gap: 6px; display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'score rank' 'row row' 'msg msg';
+  }
+  .dp-title, .dp-foot, .lbl, .mission { display: none; }
+  .dp-score { grid-area: score; font-size: 26px; padding: 3px 6px; margin: 0; }
+  .rank-row { grid-area: rank; gap: 6px; }
+  .rank-badge { width: 30px; height: 30px; }
+  .rank-name { font-size: 11px; max-width: 30vw; }
+  .dp-row { grid-area: row; }
+  .dmd-msg { grid-area: msg; min-height: 52px; padding: 6px 8px; }
+  .dmd-msg .dm-top { font-size: 17px; }
+  .dmd-msg .dm-bot { font-size: 10px; }
+  .status { display: none; }
   .balls i { width: 9px; height: 9px; }
-  .rank-badge { width: 26px; height: 26px; }
-  .rank-name { font-size: 12px; }
-  .rank-row { gap: 6px; }
-  .mission { margin-top: 4px; font-size: 11px; }
-  .mission .g { display: none; }
-  .mission .g.next { display: flex; }
-  .mission .m-name { font-size: 10px; }
-  .banner { top: calc(13% + var(--safe-t)); }
-  .pause-btn { display: block; bottom: auto; top: calc(8px + var(--safe-t)); right: auto; left: 50%; transform: translateX(-50%); width: 36px; height: 36px; font-size: 12px; }
-  .hud-left { max-width: 40vw; }
-  .hud-right { max-width: 40vw; }
+  .banner { top: calc(24% + var(--safe-t)); }
+  .pause-btn { display: block; bottom: auto; top: 50%; right: auto; left: calc(6px + var(--safe-l)); width: 34px; height: 34px; font-size: 11px; }
 }
+
 @media (pointer: coarse) {
   .pause-btn { display: block; }
 }

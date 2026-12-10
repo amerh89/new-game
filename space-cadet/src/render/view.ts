@@ -179,6 +179,7 @@ export class TableView {
   private width = 1;
   private height = 1;
   safeTop = 0;
+  safeRight = 0;
   safeBottom = 0;
   dynamicScale = 1;
   private time = 0;
@@ -1289,7 +1290,10 @@ export class TableView {
     const cam = this.camera;
     const classic = this.cameraMode === 'classic';
     cam.fov = classic ? 30 : 46;
-    cam.aspect = this.width / this.height;
+    // fit into the area left of any side panel, then shift the picture into that area
+    const fitW = Math.max(1, this.width - this.safeRight);
+    cam.aspect = fitW / this.height;
+    cam.clearViewOffset();
     const pitch = THREE.MathUtils.degToRad(classic ? 63 : 41);
     const pts: THREE.Vector3[] = [];
     const ys = [-8, 116];
@@ -1337,6 +1341,11 @@ export class TableView {
       t.addScaledVector(upTable, shift * d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * 1.0);
     }
     fits(d, t);
+    if (this.safeRight > 0) {
+      cam.aspect = this.width / this.height;
+      cam.setViewOffset(this.width, this.height, this.safeRight / 2, 0, this.width, this.height);
+      cam.updateProjectionMatrix();
+    }
     this.camTarget.copy(t);
     this.camBasePos.copy(cam.position);
   }

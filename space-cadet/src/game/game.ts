@@ -1431,6 +1431,34 @@ export class Game {
     return L;
   }
 
+  /** two lines for the dot-matrix display when nothing else is being announced */
+  instruction(): { top: string; bottom: string; color: string } {
+    const fmtN = (n: number) => Math.round(n).toLocaleString('en-US');
+    if (this.tilted) return { top: 'TILT', bottom: 'BALL LOST', color: '#ff3b5c' };
+    if (this.phase === 'bonus') return { top: 'END OF BALL', bottom: `BONUS ${this.bonusMult}X`, color: '#ff9a2e' };
+    if (this.phase !== 'playing') return { top: 'GAME OVER', bottom: fmtN(this.score), color: '#ff9a2e' };
+    if (this.laneBall() && !this.ballInPlay) return { top: `BALL ${this.ballNumber}`, bottom: 'PULL THE PLUNGER · AIM FOR A LIT LANE', color: '#ff9a2e' };
+    if (this.hurry > 0) return { top: `HURRY-UP ${fmtN(this.hurry)}`, bottom: 'SHOOT THE BLACK HOLE', color: '#ff7a2f' };
+    if (this.mission) {
+      const m = this.mission;
+      const i = m.def.goals.findIndex((_, k) => !goalDone(m, k));
+      const g = m.def.goals[Math.max(0, i)];
+      return { top: `${m.def.name.toUpperCase()} ${Math.ceil(Math.max(0, m.timeLeft))}`, bottom: `${g.label.toUpperCase()} ${m.counts[Math.max(0, i)]}/${goalTarget(m, Math.max(0, i))}`, color: m.def.color };
+    }
+    if (this.multiball) {
+      if (this.superJackpotLit) return { top: 'SUPER JACKPOT LIT', bottom: 'SHOOT THE BLACK HOLE', color: '#ffcf3a' };
+      return { top: `JACKPOT ${fmtN(this.jackpotValue)}`, bottom: 'SHOOT A LIT RAMP', color: '#ff3df2' };
+    }
+    if (this.missionReady) {
+      const d = this.nextMissionDef;
+      const name = d.secret && this.rank < 8 ? 'CLASSIFIED' : d.name.toUpperCase();
+      return { top: `MISSION: ${name}`, bottom: 'GOLD TARGETS CHANGE IT · BLACK HOLE STARTS', color: d.color };
+    }
+    if (this.lockLit) return { top: 'LOCK IS LIT', bottom: 'SHOOT THE BLACK HOLE', color: '#5affc8' };
+    if (this.extraBallLit) return { top: 'EXTRA BALL LIT', bottom: 'SHOOT THE BLACK HOLE', color: '#ffcf3a' };
+    return { top: 'NEXT MISSION SOON', bottom: 'RAMPS LIGHT THE LOCK', color: '#ff9a2e' };
+  }
+
   /** mission HUD info */
   missionInfo() {
     const m = this.mission;

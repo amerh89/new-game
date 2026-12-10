@@ -2,7 +2,7 @@
 
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import type { Game, GameEvent } from '@/game/game';
-import { RANKS } from '@/game/missions';
+import { MISSIONS, RANKS } from '@/game/missions';
 import { RankBadge } from './rank-badge';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -18,6 +18,8 @@ export interface HudHandle {
   launcherRect(): DOMRect | null;
   toast(prefix: string, bold: string): void;
   readonly hudTopHeight: number;
+  /** width of the side panel on wide screens (0 when the panel is on top) */
+  readonly panelWidth: number;
 }
 
 interface Banner {
@@ -58,6 +60,10 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
   const fpsRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLDivElement>(null);
   const leftRef = useRef<HTMLDivElement>(null);
+  const msgTop = useRef<HTMLDivElement>(null);
+  const msgBot = useRef<HTMLDivElement>(null);
+  const msgBox = useRef<HTMLDivElement>(null);
+  const ballNo = useRef<HTMLDivElement>(null);
   const cache = useRef<Record<string, string | number>>({});
   const queue = useRef<Banner[]>([]);
   const current = useRef<{ until: number; priority: number } | null>(null);
@@ -76,14 +82,26 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
     };
 
     const showBanner = (m: Banner, now: number) => {
+      // every message goes to the dot-matrix display
+      if (msgTop.current && msgBot.current && msgBox.current) {
+        msgTop.current.textContent = m.text;
+        msgBot.current.textContent = m.sub ?? '';
+        msgBox.current.style.setProperty('--mc', m.color ?? '#ff9a2e');
+        msgBox.current.classList.remove('flash');
+        void msgBox.current.offsetWidth;
+        msgBox.current.classList.add('flash');
+        cache.current.msgTop = cache.current.msgBot = '';
+      }
+      // big moments also fill the middle of the table
       const b = bannerRef.current;
-      if (!b || !bannerText.current || !bannerSub.current) return;
-      bannerText.current.textContent = m.text;
-      bannerSub.current.textContent = m.sub ?? '';
-      b.style.setProperty('--bc', m.color ?? '#29e3ff');
-      b.classList.remove('show');
-      void b.offsetWidth;
-      b.classList.add('show');
+      if (m.priority >= 2 && b && bannerText.current && bannerSub.current) {
+        bannerText.current.textContent = m.text;
+        bannerSub.current.textContent = m.sub ?? '';
+        b.style.setProperty('--bc', m.color ?? '#29e3ff');
+        b.classList.remove('show');
+        void b.offsetWidth;
+        b.classList.add('show');
+      }
       current.current = { until: now + m.time * 1000, priority: m.priority };
     };
 
@@ -110,6 +128,7 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
           (g.shield ? ` <span class="chip" style="border-color:#5affc8;color:#5affc8">SHIELD ${g.shield}</span>` : '');
         set('balls', ballsRef.current, ballsHtml, true);
         set('mult', multRef.current, `${g.playfieldMult}X${g.multiball ? ' · MB' : ''}`);
+        set('ballNo', ballNo.current, g.opts.mode === 'endless' ? 'ENDLESS' : `BALL ${Math.max(1, g.ballNumber)}`);
         multRef.current?.classList.toggle('dim', g.playfieldMult === 1 && !g.multiball);
         set('hi', hiRef.current, `BEST ${fmt(Math.max(best, g.score))}`);
         set('rank', rankRef.current, RANKS[g.rank].toUpperCase());
@@ -129,9 +148,16 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
         } else if (g.phase === 'playing' && !g.tilted) {
           const next = g.nextMissionDef;
           const nm = next.secret && g.rank < 8 ? 'CLASSIFIED' : next.name.toUpperCase();
-          mHtml = g.missionReady
-            ? `<div class="m-name" style="color:${next.color}">PICK A MISSION: ${esc(nm)}</div><div class="ready">GOLD TARGETS CHANGE IT · BLACK HOLE STARTS · AUTO-START ${Math.max(0, Math.ceil(25 - g.missionWait))}s</div>`
-            : `<div class="ready">NEXT: ${esc(nm)}</div>`;
+          if (g.missionReady) {
+            const offer = g.offeredMissions;
+            const sel = offer[g.missionSel % offer.length];
+            mHtml = `<div class="lbl">MISSIONS ON OFFER · STARTS BY ITSELF IN ${Math.max(0, Math.ceil(25 - g.missionWait))}s</div>` +
+              offer.map((i) => {
+                const d = MISSIONS[i];
+                const name = d.secret && g.rank < 8 ? 'CLASSIFIED' : d.name.toUpperCase();
+                return `<div class="offer ${i === sel ? 'sel' : ''}" style="--oc:${d.color}"><span>${esc(name)}</span><small>${esc(d.brief)}</small></div>`;
+              }).join('');
+          } else mHtml = `<div class="ready">NEXT: ${esc(nm)}</div>`;
         }
         set('mission', missionRef.current, mHtml, true);
         let status = '';
@@ -148,6 +174,16 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
         if (current.current && now > current.current.until) {
           bannerRef.current?.classList.remove('show');
           current.current = null;
+        }
+        if (!current.current && !queue.current.length) {
+          // idle: the display says what to shoot next
+          const ins = g.instruction();
+          set('msgTop', msgTop.current, ins.top);
+          set('msgBot', msgBot.current, ins.bottom);
+          if (cache.current.msgCol !== ins.color) {
+            cache.current.msgCol = ins.color;
+            msgBox.current?.style.setProperty('--mc', ins.color);
+          }
         }
         if (!current.current && queue.current.length) {
           const m = queue.current.shift()!;
@@ -201,22 +237,33 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
       get hudTopHeight() {
         return leftRef.current?.getBoundingClientRect().bottom ?? 0;
       },
+      get panelWidth() {
+        const el = leftRef.current;
+        if (!el || window.innerWidth / window.innerHeight < 0.8) return 0;
+        const r = el.getBoundingClientRect();
+        return r.width > 0 ? window.innerWidth - r.left : 0;
+      },
     };
   }, []);
 
   return (
     <>
       <div id="hud" ref={hudRef} className="hidden" aria-live="polite">
-        <div className="hud-left panel-glass" ref={leftRef}>
-          <div className="lbl">SCORE</div>
-          <div id="score" ref={scoreRef} className="digits">0</div>
-          <div className="row">
+        <aside className="dmd-panel" ref={leftRef}>
+          <div className="dp-title">
+            <span>SPACE CADET</span>
+            <small>GALACTIC REMASTER</small>
+          </div>
+          <div id="score" ref={scoreRef} className="digits dp-score">0</div>
+          <div className="dp-row">
+            <div ref={ballNo} className="dp-ball">BALL 1</div>
             <div id="balls" ref={ballsRef} className="balls" />
             <div id="mult" ref={multRef} className="chip">1X</div>
           </div>
-          <div id="hiscore" ref={hiRef} className="sub" />
-        </div>
-        <div className="hud-right panel-glass">
+          <div className="dmd-msg" ref={msgBox}>
+            <div className="dm-top" ref={msgTop} />
+            <div className="dm-bot" ref={msgBot} />
+          </div>
           <div className="rank-row">
             <div id="rank-badge" className="rank-badge">
               <RankBadge rank={rank} />
@@ -227,13 +274,16 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
             </div>
           </div>
           <div id="mission" ref={missionRef} className="mission" />
-          <div id="mode-label" ref={modeRef} className="sub" />
-        </div>
+          <div id="status" ref={statusRef} className="status" />
+          <div className="dp-foot">
+            <div id="hiscore" ref={hiRef} className="sub" />
+            <div id="mode-label" ref={modeRef} className="sub" />
+          </div>
+        </aside>
         <div id="banner" ref={bannerRef} className="banner">
           <div className="b-text" ref={bannerText} />
           <div className="b-sub" ref={bannerSub} />
         </div>
-        <div id="status" ref={statusRef} className="status" />
         <div id="tiltbar" ref={tiltRef} className="tiltbar">
           <div ref={tiltFill} />
         </div>
