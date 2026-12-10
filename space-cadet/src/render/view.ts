@@ -1296,7 +1296,6 @@ export class TableView {
     const fitW = Math.max(1, this.width - this.safeRight);
     cam.aspect = fitW / this.height;
     cam.clearViewOffset();
-    const pitch = THREE.MathUtils.degToRad(classic ? 40 : 41);
     const pts: THREE.Vector3[] = [];
     const ys = classic ? [-5, 115] : [-8, 116];
     const xs = classic ? [-1.5, 55.5] : [-3.5, 57.5];
@@ -1305,11 +1304,11 @@ export class TableView {
     if (!classic && this.height > this.width) for (const x of [-2, 56]) pts.push(this.table.localToWorld(tp(x, 120, 42)));
     const target = this.table.localToWorld(tp(27, 54, 0));
     this.table.updateMatrixWorld(true);
-    const dir = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)).applyAxisAngle(new THREE.Vector3(1, 0, 0), TILT).normalize();
     const mt = this.safeTop / this.height * 2;
     const mb = this.safeBottom / this.height * 2;
     const margin = classic ? 0.005 : 0.05;
     const v = new THREE.Vector3();
+    const dir = new THREE.Vector3();
     const fits = (d: number, t: THREE.Vector3) => {
       cam.position.copy(t).addScaledVector(dir, d);
       cam.lookAt(t);
@@ -1324,24 +1323,35 @@ export class TableView {
       }
       return { ok: maxX < 1 - margin && maxY < 1 - margin - mt && minY > -1 + margin + mb, minY, maxY };
     };
-    const t = target.clone();
-    let d = 0;
-    for (let pass = 0; pass < 3; pass++) {
-      let lo = 20, hi = 900;
-      for (let i = 0; i < 40; i++) {
-        const mid = (lo + hi) / 2;
-        if (fits(mid, t).ok) hi = mid;
-        else lo = mid;
+    const solve = (pitchDeg: number) => {
+      const pitch = THREE.MathUtils.degToRad(pitchDeg);
+      dir.set(0, Math.sin(pitch), Math.cos(pitch)).applyAxisAngle(new THREE.Vector3(1, 0, 0), TILT).normalize();
+      const t = target.clone();
+      let d = 0;
+      for (let pass = 0; pass < 8; pass++) {
+        let lo = 20, hi = 900;
+        for (let i = 0; i < 40; i++) {
+          const mid = (lo + hi) / 2;
+          if (fits(mid, t).ok) hi = mid;
+          else lo = mid;
+        }
+        d = hi;
+        const r = fits(d, t);
+        // re-center vertically within the safe area
+        const want = (mb - mt) / 2;
+        const center = (r.minY + r.maxY) / 2;
+        const shift = (center - want) * 0.5;
+        const upTable = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(1, 0, 0), TILT);
+        t.addScaledVector(upTable, shift * d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * 1.0);
       }
-      d = hi;
       const r = fits(d, t);
-      // re-center vertically within the safe area
-      const want = (mb - mt) / 2;
-      const center = (r.minY + r.maxY) / 2;
-      const shift = (center - want) * 0.5;
-      const upTable = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(1, 0, 0), TILT);
-      t.addScaledVector(upTable, shift * d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * 1.0);
-    }
+      return { d, t, usage: (r.maxY - r.minY) / (2 - 2 * margin - mt - mb) };
+    };
+    // classic: start flat; on tall screens where the width is the limit, tilt up until the table also fills the height
+    let pitchDeg = classic ? 40 : 41;
+    let sol = solve(pitchDeg);
+    while (classic && sol.usage < 0.985 && pitchDeg < 64) sol = solve((pitchDeg += 1));
+    const { d, t } = sol;
     fits(d, t);
     if (this.safeRight > 0) {
       cam.aspect = this.width / this.height;

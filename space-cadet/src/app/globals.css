@@ -282,21 +282,25 @@ table.lb tr.me td { color: var(--gold); }
 /* ------------------------------------------------------- responsive layout */
 @media (max-aspect-ratio: 4/5) {
   .dmd-panel {
-    left: calc(6px + var(--safe-l)); right: calc(6px + var(--safe-r)); top: calc(6px + var(--safe-t)); bottom: auto; width: auto;
-    padding: 8px 10px; gap: 6px; display: grid; grid-template-columns: 1fr auto; grid-template-areas: 'score rank' 'row row' 'msg msg';
+    /* compact strip: score, ball info and rank badge on one line, the message display below */
+    left: calc(4px + var(--safe-l)); right: calc(4px + var(--safe-r)); top: calc(4px + var(--safe-t)); bottom: auto; width: auto;
+    padding: 5px 7px; gap: 4px 8px; border-radius: 9px; display: grid; grid-template-columns: 1fr auto auto; align-items: center;
+    grid-template-areas: 'score row rank' 'msg msg msg';
   }
-  .dp-title, .dp-foot, .lbl, .mission { display: none; }
-  .dp-score { grid-area: score; font-size: 26px; padding: 3px 6px; margin: 0; }
-  .rank-row { grid-area: rank; gap: 6px; }
-  .rank-badge { width: 30px; height: 30px; }
-  .rank-name { font-size: 11px; max-width: 30vw; }
-  .dp-row { grid-area: row; }
-  .dmd-msg { grid-area: msg; min-height: 52px; padding: 6px 8px; }
-  .dmd-msg .dm-top { font-size: 17px; }
-  .dmd-msg .dm-bot { font-size: 10px; }
+  .dp-title, .dp-foot, .lbl, .mission, .rank-name { display: none; }
+  .dp-score { grid-area: score; font-size: 21px; padding: 2px 6px; margin: 0; }
+  .rank-row { grid-area: rank; gap: 0; }
+  .rank-badge { width: 24px; height: 24px; }
+  .dp-row { grid-area: row; gap: 6px; }
+  .dp-ball { font-size: 11px; letter-spacing: 0.06em; }
+  .chip { font-size: 10px; padding: 1px 5px; }
+  .dmd-msg { grid-area: msg; min-height: 0; padding: 3px 6px; gap: 1px; }
+  .dmd-msg .dm-top { font-size: 14px; }
+  .dmd-msg .dm-bot { font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .status { display: none; }
-  .balls i { width: 9px; height: 9px; }
-  .banner { top: calc(24% + var(--safe-t)); }
+  .balls i { width: 8px; height: 8px; }
+  .balls { gap: 3px; }
+  .banner { top: calc(18% + var(--safe-t)); }
   .pause-btn { display: block; bottom: auto; top: 50%; right: auto; left: calc(6px + var(--safe-l)); width: 34px; height: 34px; font-size: 11px; }
 }
 
