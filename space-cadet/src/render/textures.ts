@@ -214,34 +214,45 @@ export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
 
   // painted lane strips (inlanes/outlanes, plunger lane)
   const strip = (x0: number, y0: number, x1: number, y1: number, w: number, color: string) => {
-    g.strokeStyle = hexToRgba(color, 0.16);
-    g.lineWidth = w * S;
     g.lineCap = 'round';
+    g.strokeStyle = 'rgba(240,240,235,0.12)';
+    g.lineWidth = (w + 0.3) * S;
     g.beginPath();
     g.moveTo(X(x0), Y(y0));
     g.lineTo(X(x1), Y(y1));
+    g.stroke();
+    g.strokeStyle = hexToRgba(color, 0.16);
+    g.lineWidth = w * S;
     g.stroke();
   };
   strip(2.75, 31, 2.75, 15, 2.4, '#ff3b5c');
   strip(47.45, 31, 47.45, 15, 2.4, '#ff3b5c');
   strip(6.55, 31, 6.55, 24, 2.4, theme.primary);
   strip(43.45, 31, 43.45, 24, 2.4, theme.primary);
-  strip(51.5, 6, 51.5, 80, 2.6, theme.secondary);
 
-  // insert plastics (unlit look)
+  // insert lenses: tinted plastic set into the wood, black bezel, white printed outline, gloss highlight
   for (const ins of inserts) {
     g.save();
     g.translate(X(ins.x), Y(ins.y));
     g.rotate(-ins.rot);
+    shapePath(g, ins.shape, ins.size * S * 1.12);
+    g.fillStyle = 'rgba(0,0,0,0.85)';
+    g.fill();
     shapePath(g, ins.shape, ins.size * S);
-    const ig = g.createRadialGradient(0, 0, 0, 0, 0, ins.size * S * 1.2);
-    ig.addColorStop(0, hexToRgba(ins.color, 0.55));
-    ig.addColorStop(1, hexToRgba(ins.color, 0.18));
+    const ig = g.createRadialGradient(-ins.size * S * 0.3, -ins.size * S * 0.35, 0, 0, 0, ins.size * S * 1.25);
+    ig.addColorStop(0, hexToRgba(ins.color, 0.75));
+    ig.addColorStop(0.6, hexToRgba(ins.color, 0.4));
+    ig.addColorStop(1, hexToRgba(ins.color, 0.22));
     g.fillStyle = ig;
     g.fill();
-    g.lineWidth = S * 0.14;
-    g.strokeStyle = 'rgba(230,240,255,0.55)';
+    g.lineWidth = S * 0.12;
+    g.strokeStyle = 'rgba(245,245,240,0.85)';
     g.stroke();
+    // specular glint on the lens
+    g.beginPath();
+    g.ellipse(-ins.size * S * 0.3, -ins.size * S * 0.38, ins.size * S * 0.32, ins.size * S * 0.14, -0.5, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(255,255,255,0.28)';
+    g.fill();
     g.restore();
   }
 
@@ -253,16 +264,16 @@ export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
     g.font = `${weight} ${size * S}px Orbitron, 'Segoe UI', sans-serif`;
     g.textAlign = align;
     g.textBaseline = 'middle';
-    if (glow) {
-      g.shadowColor = color;
-      g.shadowBlur = size * S * 0.6;
-    }
+    // screen-printed look: thick black keyline, then the ink colour
+    g.lineJoin = 'round';
+    g.lineWidth = size * S * (glow ? 0.28 : 0.2);
+    g.strokeStyle = 'rgba(0,0,0,0.9)';
+    g.strokeText(t, 0, 0);
     g.fillStyle = color;
     g.fillText(t, 0, 0);
-    g.shadowBlur = 0;
     g.restore();
   };
-  RANK_NAMES.forEach((n, i) => text(n, 26.6, 25.5 + i * 3.25, 0.95, '#c9d6ff', 0, 'left', 600, false));
+  RANK_NAMES.forEach((n, i) => text(n, 26.6, 25.5 + i * 3.25, 0.9, '#f2f4ff', 0, 'left', 700, false));
   text('RANK', 23.4, 25.5 + 4 * 3.25, 0.9, '#7f8cff', -Math.PI / 2, 'center', 700, false);
   text('SHOOT AGAIN', 25, 17.6, 0.9, '#ff7a8f', 0, 'center', 700);
   text('HYPERSPACE', 15.6, 39.8, 1.15, RAMPS[0].color, 0.16);
@@ -441,29 +452,59 @@ export function drawApron(theme: Theme): HTMLCanvasElement {
   c.width = W;
   c.height = H;
   const g = c.getContext('2d')!;
+  // painted steel
   const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#151a2c');
-  bg.addColorStop(1, '#07090f');
+  bg.addColorStop(0, '#1d2236');
+  bg.addColorStop(1, '#0d1020');
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
-  g.strokeStyle = hexToRgba(theme.primary, 0.9);
-  g.lineWidth = 5;
-  g.strokeRect(8, 8, W - 16, H - 16);
+  const R = rand(31);
+  for (let i = 0; i < 4000; i++) {
+    g.fillStyle = `rgba(255,255,255,${R() * 0.03})`;
+    g.fillRect(R() * W, R() * H, 2, 2);
+  }
+  // instruction cards in their slots
+  const card = (x: number, lines: string[]) => {
+    g.fillStyle = '#05060a';
+    g.fillRect(x - 6, 44, 252, 212);
+    g.fillStyle = '#f1ede2';
+    g.fillRect(x, 50, 240, 200);
+    g.fillStyle = theme.secondary;
+    g.fillRect(x, 50, 240, 34);
+    g.fillStyle = '#ffffff';
+    g.font = '800 22px Orbitron, sans-serif';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText(lines[0], x + 120, 68);
+    g.fillStyle = '#1a1a22';
+    g.font = '600 17px Orbitron, sans-serif';
+    lines.slice(1).forEach((l, k) => g.fillText(l, x + 120, 112 + k * 30));
+  };
+  card(28, ['HOW TO PLAY', 'BLACK HOLE', 'STARTS MISSIONS', 'NAV LANES', 'RAISE MULTIPLIER']);
+  card(W - 268, ['BONUSES', 'BOTH RAMPS', 'LIGHT LOCK', 'ASTEROIDS ARM', 'KICKBACK']);
+  // centre logo, screen-printed
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = '900 64px Orbitron, sans-serif';
-  g.shadowColor = theme.primary;
-  g.shadowBlur = 22;
-  g.fillStyle = '#e8f4ff';
-  g.fillText('SPACE CADET', W / 2, 92);
-  g.shadowBlur = 0;
-  g.font = '600 26px Orbitron, sans-serif';
+  g.font = '900 58px Orbitron, sans-serif';
+  g.lineJoin = 'round';
+  g.lineWidth = 10;
+  g.strokeStyle = '#000';
+  g.strokeText('SPACE CADET', W / 2, 120);
+  const tg = g.createLinearGradient(0, 90, 0, 150);
+  tg.addColorStop(0, '#ffffff');
+  tg.addColorStop(1, theme.primary);
+  g.fillStyle = tg;
+  g.fillText('SPACE CADET', W / 2, 120);
+  g.font = '700 22px Orbitron, sans-serif';
   g.fillStyle = theme.accent;
-  g.fillText('SHOOT THE BLACK HOLE TO ACCEPT MISSIONS', W / 2, 168);
-  g.fillStyle = '#9fb3d9';
-  g.font = '500 22px Orbitron, sans-serif';
-  g.fillText('BOTH RAMPS LIGHT LOCK  ·  NAV LANES ADVANCE MULTIPLIER', W / 2, 214);
-  g.fillText('ASTEROID FIELD ARMS KICKBACK', W / 2, 250);
+  g.fillText('GALACTIC REMASTER', W / 2, 172);
+  // bolts
+  g.fillStyle = '#7e8696';
+  for (const [x, y] of [[300, 30], [724, 30], [300, 270], [724, 270]]) {
+    g.beginPath();
+    g.arc(x, y, 7, 0, Math.PI * 2);
+    g.fill();
+  }
   return c;
 }
 
@@ -522,27 +563,96 @@ export function drawStripes(): HTMLCanvasElement {
 }
 
 export function drawSky(theme: Theme): HTMLCanvasElement {
+  // a dark arcade: carpet below, ceiling above, out-of-focus lights of other machines in between
   const W = 2048, H = 1024;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const g = c.getContext('2d')!;
-  g.fillStyle = '#010208';
+  const bg = g.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, '#060504');
+  bg.addColorStop(0.45, '#120d0a');
+  bg.addColorStop(0.6, '#0d0907');
+  bg.addColorStop(1, '#030202');
+  g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
   const R = rand(4242);
+  // carpet speckle
+  for (let i = 0; i < 9000; i++) {
+    const y = H * 0.6 + R() * H * 0.4;
+    g.fillStyle = hexToRgba([theme.primary, theme.accent, '#ffb050'][i % 3], 0.04 + R() * 0.05);
+    g.fillRect(R() * W, y, 2, 2);
+  }
+  // bokeh: cabinet lights, marquees and backglasses across the room
   g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 40; i++) {
-    const x = R() * W, y = H * 0.2 + R() * H * 0.6, r = 80 + R() * 320;
+  const cols = [theme.primary, theme.accent, theme.secondary, '#ffb050', '#ffe6c0', '#ff4a3a'];
+  for (let i = 0; i < 120; i++) {
+    const x = R() * W, y = H * (0.33 + R() * 0.2), r = 6 + R() * 34;
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, hexToRgba([theme.secondary, theme.primary, theme.accent][i % 3], 0.08));
+    const col = cols[i % cols.length];
+    gr.addColorStop(0, hexToRgba(col, 0.32));
+    gr.addColorStop(0.7, hexToRgba(col, 0.22));
     gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr;
-    g.fillRect(x - r, y - r, r * 2, r * 2);
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
   }
-  for (let i = 0; i < 3000; i++) {
-    g.fillStyle = `rgba(255,255,255,${R() * 0.9})`;
-    const s = R() > 0.98 ? 2 : 1;
-    g.fillRect(R() * W, R() * H, s, s);
+  // wide marquee glows
+  for (let i = 0; i < 14; i++) {
+    const x = R() * W, y = H * (0.3 + R() * 0.12), w = 120 + R() * 200, h = 30 + R() * 40;
+    const gr = g.createRadialGradient(x, y, 0, x, y, w);
+    gr.addColorStop(0, hexToRgba(cols[(i * 5) % cols.length], 0.12));
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(x - w, y - h * 2, w * 2, h * 4);
+  }
+  // ceiling tubes
+  for (let i = 0; i < 6; i++) {
+    const x = (i + 0.5) * (W / 6), y = H * 0.08;
+    const gr = g.createRadialGradient(x, y, 0, x, y, 160);
+    gr.addColorStop(0, 'rgba(255,240,220,0.18)');
+    gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr;
+    g.fillRect(x - 160, y - 80, 320, 160);
+  }
+  return c;
+}
+
+/** stained plywood grain for the cabinet (tileable along its length) */
+export function drawWood(res = 512): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = res;
+  c.height = res;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#2a1a10';
+  g.fillRect(0, 0, res, res);
+  const R = rand(2024);
+  for (let i = 0; i < 160; i++) {
+    const y = R() * res;
+    const v = R();
+    g.strokeStyle = v > 0.5 ? `rgba(90,56,30,${0.15 + R() * 0.25})` : `rgba(12,7,4,${0.2 + R() * 0.3})`;
+    g.lineWidth = 1 + R() * 4;
+    g.beginPath();
+    g.moveTo(0, y);
+    for (let x = 0; x <= res; x += 16) g.lineTo(x, y + Math.sin(x * 0.02 + i) * (2 + R() * 2));
+    g.stroke();
+  }
+  return c;
+}
+
+/** fine directional streaks: roughness map for brushed steel */
+export function drawBrushed(res = 256): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = c.height = res;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgb(80,80,80)';
+  g.fillRect(0, 0, res, res);
+  const R = rand(555);
+  for (let i = 0; i < res * 2; i++) {
+    const v = 40 + Math.floor(R() * 110);
+    g.fillStyle = `rgba(${v},${v},${v},0.5)`;
+    g.fillRect(R() * res, 0, 1, res);
   }
   return c;
 }
