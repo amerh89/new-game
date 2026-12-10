@@ -355,94 +355,477 @@ export function drawRoughness(res: number) {
   return c;
 }
 
-export function drawBackglass(theme: Theme): HTMLCanvasElement {
+function rgbOf(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function mixHex(a: string, b: string, t: number) {
+  const x = rgbOf(a), y = rgbOf(b);
+  return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** smooth value noise with fractal octaves, values roughly 0..1 */
+function valueNoise(seed: number) {
+  const R = rand(seed);
+  const N = 256;
+  const p = new Float32Array(N * N);
+  for (let i = 0; i < N * N; i++) p[i] = R();
+  const at = (x: number, y: number) => p[(y & 255) * N + (x & 255)];
+  const n = (x: number, y: number) => {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    let u = x - xi, v = y - yi;
+    u = u * u * (3 - 2 * u);
+    v = v * v * (3 - 2 * v);
+    const a = at(xi, yi), b = at(xi + 1, yi), c = at(xi, yi + 1), d = at(xi + 1, yi + 1);
+    return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+  };
+  return (x: number, y: number, oct = 5) => {
+    let s = 0, amp = 0.5, f = 1;
+    for (let o = 0; o < oct; o++) {
+      s += amp * n(x * f + o * 17.3, y * f + o * 9.1);
+      f *= 2;
+      amp *= 0.5;
+    }
+    return s / (1 - Math.pow(0.5, oct));
+  };
+}
+
+/** painted nebula clouds (domain-warped noise), drawn small and scaled up */
+function drawNebula(w: number, h: number, theme: Theme) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(w, h);
+  const fbm = valueNoise(4242);
+  const A = rgbOf(theme.primary), B = rgbOf(theme.secondary), C = rgbOf(theme.accent);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const nx = (x / w) * 4, ny = (y / h) * 2.5;
+      const wx = fbm(nx + 1.7, ny + 9.2, 4), wy = fbm(nx + 8.3, ny + 2.8, 4);
+      const d = fbm(nx + 2.4 * wx, ny + 2.4 * wy, 5);
+      const m = fbm(nx * 0.5 + 3, ny * 0.5 + 7, 3);
+      // the clouds sweep diagonally behind the art, lower left to upper right
+      const band = Math.exp(-((y / h - 0.95 + 0.7 * (x / w)) ** 2) / 0.09);
+      let dens = Math.max(0, (d - 0.4) / 0.6);
+      dens = dens * dens * (0.25 + 1.5 * band);
+      const hi = Math.max(0, d - 0.68) * 2.2 * band;
+      const i = (y * w + x) * 4;
+      for (let k = 0; k < 3; k++) {
+        const col = A[k] + (B[k] - A[k]) * Math.min(1, m * 1.3);
+        img.data[i + k] = Math.min(255, col * dens * 1.6 + C[k] * hi + 255 * hi * 0.3);
+      }
+      img.data[i + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return c;
+}
+
+export function drawBackglass(theme: Theme, scale = 1.5): HTMLCanvasElement {
   const W = 1024, H = 640;
   const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
+  c.width = W * scale;
+  c.height = H * scale;
   const g = c.getContext('2d')!;
+  g.scale(scale, scale);
   const R = rand(99);
-  const bg = g.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#02030a');
-  bg.addColorStop(1, theme.ambient);
+
+  // deep space
+  const bg = g.createRadialGradient(W * 0.55, H * 0.6, 40, W * 0.5, H * 0.5, W * 0.8);
+  bg.addColorStop(0, mixHex(theme.ambient, '#000000', 0.2));
+  bg.addColorStop(1, '#010106');
   g.fillStyle = bg;
   g.fillRect(0, 0, W, H);
   g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 30; i++) {
-    const x = R() * W, y = R() * H, r = 60 + R() * 260;
-    const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, hexToRgba([theme.primary, theme.secondary, theme.accent][i % 3], 0.12));
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(drawNebula(320, 200, theme), 0, 0, W, H);
+  // stars: dust, then a few bright ones with flares
+  for (let i = 0; i < 900; i++) {
+    const a = R() * R();
+    g.fillStyle = `rgba(255,255,255,${a})`;
+    const s = R() < 0.9 ? 1 : 2;
+    g.fillRect(R() * W, R() * H, s, s);
+  }
+  for (let i = 0; i < 16; i++) {
+    const x = R() * W, y = R() * H, s = 3 + R() * 7;
+    const col = [theme.primary, '#ffffff', theme.accent][i % 3];
+    const gr = g.createRadialGradient(x, y, 0, x, y, s * 3);
+    gr.addColorStop(0, 'rgba(255,255,255,0.9)');
+    gr.addColorStop(0.25, hexToRgba(col.startsWith('#') ? col : '#ffffff', 0.35));
     gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr;
-    g.fillRect(x - r, y - r, r * 2, r * 2);
+    g.fillRect(x - s * 3, y - s * 3, s * 6, s * 6);
+    g.strokeStyle = 'rgba(255,255,255,0.35)';
+    g.lineWidth = 1;
+    g.beginPath();
+    g.moveTo(x - s * 4, y);
+    g.lineTo(x + s * 4, y);
+    g.moveTo(x, y - s * 4);
+    g.lineTo(x, y + s * 4);
+    g.stroke();
   }
-  for (let i = 0; i < 500; i++) {
-    g.fillStyle = `rgba(255,255,255,${R()})`;
-    g.fillRect(R() * W, R() * H, 1.5, 1.5);
+
+  // wormhole the ship is coming out of
+  g.save();
+  g.translate(118, 560);
+  g.scale(1, 0.5);
+  const core = g.createRadialGradient(0, 0, 0, 0, 0, 120);
+  core.addColorStop(0, 'rgba(255,255,255,0.95)');
+  core.addColorStop(0.15, hexToRgba(theme.accent, 0.7));
+  core.addColorStop(0.5, hexToRgba(theme.secondary, 0.25));
+  core.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = core;
+  g.fillRect(-240, -240, 480, 480);
+  for (let arm = 0; arm < 7; arm++) {
+    const col = [theme.primary, theme.accent, theme.secondary][arm % 3];
+    g.strokeStyle = hexToRgba(col, 0.55);
+    g.lineWidth = 2.5;
+    g.beginPath();
+    for (let r = 8; r < 210; r += 3) {
+      const a = (arm / 7) * Math.PI * 2 + r * 0.03;
+      const px = Math.cos(a) * r, py = Math.sin(a) * r;
+      if (r === 8) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.stroke();
+  }
+  g.restore();
+  g.globalCompositeOperation = 'source-over';
+
+  // ringed gas giant, partly below the frame
+  const px = 830, py = 560, pr = 205;
+  const ring = (front: boolean) => {
+    g.save();
+    g.translate(px, py);
+    g.rotate(-0.32);
+    for (let k = 0; k < 46; k++) {
+      const t = k / 46;
+      const rx = pr * (1.3 + 0.62 * t), ry = rx * 0.2;
+      const a = (0.25 + 0.55 * Math.abs(Math.sin(k * 1.7) * Math.sin(k * 0.37))) * (t > 0.62 && t < 0.68 ? 0.1 : 1);
+      g.strokeStyle = hexToRgba(k % 2 ? theme.accent : '#e8e2d0', a * (front ? 0.9 : 0.55));
+      g.lineWidth = 2.6;
+      g.beginPath();
+      g.ellipse(0, 0, rx, ry, 0, front ? 0 : Math.PI, front ? Math.PI : Math.PI * 2);
+      g.stroke();
+    }
+    g.restore();
+  };
+  ring(false);
+  g.save();
+  g.translate(px, py);
+  g.beginPath();
+  g.arc(0, 0, pr, 0, Math.PI * 2);
+  g.clip();
+  g.rotate(-0.32);
+  const bands = valueNoise(77);
+  const c1 = mixHex(theme.secondary, '#000000', 0.25), c2 = mixHex(theme.primary, '#ffffff', 0.15), c3 = mixHex(theme.ambient, '#ffffff', 0.12);
+  const stops = [c1, c3, c2, mixHex(theme.accent, '#ffffff', 0.3)];
+  for (let y = -pr * 1.2; y < pr * 1.2; y += 1.5) {
+    const v = Math.min(0.999, Math.max(0, (bands(y * 0.03, 3.3, 5) - 0.2) / 0.6)) * 3;
+    const k = Math.floor(v);
+    const shade = 0.75 + 0.5 * bands(y * 0.2, 8.1, 2);
+    g.fillStyle = mixHex(mixHex(stops[k], stops[k + 1], v - k), shade > 1 ? '#ffffff' : '#000000', Math.abs(shade - 1) * 0.6);
+    // gentle sideways waves so the bands are not ruler straight
+    g.beginPath();
+    for (let x = -pr * 1.3; x <= pr * 1.3; x += 20) {
+      const yy = y + Math.sin(x * 0.02 + y * 0.05) * 1.5;
+      if (x === -pr * 1.3) g.moveTo(x, yy);
+      else g.lineTo(x, yy);
+    }
+    g.lineTo(pr * 1.3, y + 3);
+    g.lineTo(-pr * 1.3, y + 3);
+    g.fill();
+  }
+  // storm
+  const st = g.createRadialGradient(-60, 70, 0, -60, 70, 44);
+  st.addColorStop(0, hexToRgba(theme.accent, 0.8));
+  st.addColorStop(0.6, hexToRgba(theme.secondary, 0.4));
+  st.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = st;
+  g.save();
+  g.scale(1.8, 0.7);
+  g.fillRect(-120, 40, 120, 140);
+  g.restore();
+  g.rotate(0.32);
+  // lit from the upper left, night side to the right
+  const sh = g.createRadialGradient(-pr * 0.6, -pr * 0.45, pr * 0.05, -pr * 0.45, -pr * 0.3, pr * 1.35);
+  sh.addColorStop(0, 'rgba(255,255,255,0.25)');
+  sh.addColorStop(0.25, 'rgba(0,0,0,0)');
+  sh.addColorStop(0.62, 'rgba(0,0,8,0.78)');
+  sh.addColorStop(0.85, 'rgba(0,0,8,0.97)');
+  sh.addColorStop(1, 'rgba(0,0,8,1)');
+  g.fillStyle = sh;
+  g.fillRect(-pr, -pr, pr * 2, pr * 2);
+  g.restore();
+  // atmosphere rim
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  const atm = g.createRadialGradient(px, py, pr * 0.94, px, py, pr * 1.1);
+  atm.addColorStop(0, hexToRgba(theme.primary, 0));
+  atm.addColorStop(0.35, hexToRgba(theme.primary, 0.3));
+  atm.addColorStop(1, hexToRgba(theme.primary, 0));
+  g.fillStyle = atm;
+  g.fillRect(px - pr * 1.2, py - pr * 1.2, pr * 2.4, pr * 2.4);
+  g.restore();
+  ring(true);
+  // small moon
+  g.save();
+  g.translate(560, 520);
+  const mg = g.createRadialGradient(-10, -10, 2, 0, 0, 30);
+  mg.addColorStop(0, '#d9dbe4');
+  mg.addColorStop(0.6, '#6c7080');
+  mg.addColorStop(1, '#14151c');
+  g.fillStyle = mg;
+  g.beginPath();
+  g.arc(0, 0, 28, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(20,22,30,0.35)';
+  for (const [cx, cy, cr] of [[-8, 4, 6], [9, -9, 4], [6, 12, 3.5], [-14, -10, 3]]) {
+    g.beginPath();
+    g.arc(cx, cy, cr, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
+
+  // starfighter, nose to the upper right
+  g.save();
+  g.translate(360, 445);
+  g.rotate(-0.42);
+  g.globalCompositeOperation = 'lighter';
+  for (const ey of [-30, 30]) {
+    const tr = g.createLinearGradient(-150, 0, -470, 0);
+    tr.addColorStop(0, hexToRgba(theme.primary, 0.9));
+    tr.addColorStop(0.3, hexToRgba(theme.secondary, 0.4));
+    tr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = tr;
+    g.beginPath();
+    g.moveTo(-150, ey - 13);
+    g.lineTo(-470, ey);
+    g.lineTo(-150, ey + 13);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.6)';
+    g.beginPath();
+    g.moveTo(-150, ey - 4);
+    g.lineTo(-300, ey);
+    g.lineTo(-150, ey + 4);
+    g.fill();
   }
   g.globalCompositeOperation = 'source-over';
-  // planet + ring
-  g.save();
-  g.translate(W * 0.78, H * 0.62);
-  const pg = g.createRadialGradient(-40, -50, 10, 0, 0, 150);
-  pg.addColorStop(0, hexToRgba(theme.primary, 1));
-  pg.addColorStop(0.5, hexToRgba(theme.secondary, 0.8));
-  pg.addColorStop(1, '#05051a');
-  g.fillStyle = pg;
+  const metal = (y0: number, y1: number) => {
+    const m = g.createLinearGradient(0, y0, 0, y1);
+    m.addColorStop(0, '#f6f8ff');
+    m.addColorStop(0.45, '#aab3c6');
+    m.addColorStop(1, '#3c4254');
+    return m;
+  };
+  // wings
+  for (const s of [-1, 1]) {
+    g.fillStyle = metal(s < 0 ? -125 : 0, s < 0 ? 0 : 125);
+    g.beginPath();
+    g.moveTo(30, 14 * s);
+    g.lineTo(-80, 118 * s);
+    g.lineTo(-128, 126 * s);
+    g.lineTo(-118, 30 * s);
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(10,12,20,0.7)';
+    g.lineWidth = 1.5;
+    g.stroke();
+    // wing stripe and tip light
+    g.fillStyle = theme.secondary;
+    g.beginPath();
+    g.moveTo(-40, 62 * s);
+    g.lineTo(-70, 104 * s);
+    g.lineTo(-92, 108 * s);
+    g.lineTo(-60, 62 * s);
+    g.closePath();
+    g.fill();
+    g.fillStyle = s < 0 ? '#ff4040' : '#40ff80';
+    g.beginPath();
+    g.arc(-112, 122 * s, 4, 0, Math.PI * 2);
+    g.fill();
+  }
+  // engines
+  for (const ey of [-30, 30]) {
+    g.fillStyle = metal(ey - 14, ey + 14);
+    g.beginPath();
+    g.roundRect(-158, ey - 14, 70, 28, 8);
+    g.fill();
+    const nz = g.createRadialGradient(-158, ey, 0, -158, ey, 14);
+    nz.addColorStop(0, '#ffffff');
+    nz.addColorStop(0.5, theme.primary);
+    nz.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = nz;
+    g.beginPath();
+    g.arc(-158, ey, 14, 0, Math.PI * 2);
+    g.fill();
+  }
+  // fuselage
   g.beginPath();
-  g.arc(0, 0, 150, 0, Math.PI * 2);
+  g.moveTo(178, 0);
+  g.quadraticCurveTo(90, -30, 20, -32);
+  g.lineTo(-120, -34);
+  g.quadraticCurveTo(-146, -30, -146, 0);
+  g.quadraticCurveTo(-146, 30, -120, 34);
+  g.lineTo(20, 32);
+  g.quadraticCurveTo(90, 30, 178, 0);
+  g.closePath();
+  g.fillStyle = metal(-34, 34);
   g.fill();
-  g.strokeStyle = hexToRgba(theme.accent, 0.7);
-  g.lineWidth = 6;
+  g.strokeStyle = 'rgba(10,12,20,0.8)';
+  g.lineWidth = 2;
+  g.stroke();
+  g.save();
+  g.clip();
+  g.fillStyle = theme.secondary;
+  g.fillRect(-150, 8, 330, 7);
+  g.fillStyle = hexToRgba(theme.accent, 0.9);
+  g.fillRect(-150, 16, 330, 3);
+  g.strokeStyle = 'rgba(20,24,36,0.45)';
+  g.lineWidth = 1;
+  for (const x of [-100, -60, -10, 110]) {
+    g.beginPath();
+    g.moveTo(x, -40);
+    g.lineTo(x + 6, 40);
+    g.stroke();
+  }
+  g.restore();
+  // canopy
+  const cp = g.createLinearGradient(40, -20, 90, 6);
+  cp.addColorStop(0, mixHex(theme.primary, '#ffffff', 0.5));
+  cp.addColorStop(0.5, mixHex(theme.primary, '#000000', 0.45));
+  cp.addColorStop(1, '#05070e');
+  g.fillStyle = cp;
   g.beginPath();
-  g.ellipse(0, 0, 250, 46, -0.3, 0, Math.PI * 2);
+  g.ellipse(70, -6, 46, 14, 0, 0, Math.PI * 2);
+  g.fill();
+  g.strokeStyle = '#1a1e2a';
+  g.lineWidth = 2.5;
+  g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,0.85)';
+  g.lineWidth = 2.5;
+  g.beginPath();
+  g.ellipse(70, -6, 36, 8, 0, Math.PI * 1.1, Math.PI * 1.55);
   g.stroke();
   g.restore();
-  // ship silhouette
+
+  // title: chrome letters with a dark outline, slanted like screen-printed backglass lettering
   g.save();
-  g.translate(W * 0.24, H * 0.64);
-  g.rotate(-0.35);
-  g.fillStyle = '#d7e3ff';
-  g.beginPath();
-  g.moveTo(140, 0);
-  g.lineTo(-60, -40);
-  g.lineTo(-90, -90);
-  g.lineTo(-110, -36);
-  g.lineTo(-130, 0);
-  g.lineTo(-110, 36);
-  g.lineTo(-90, 90);
-  g.lineTo(-60, 40);
-  g.closePath();
-  g.fill();
-  const fl = g.createLinearGradient(-130, 0, -260, 0);
-  fl.addColorStop(0, hexToRgba(theme.primary, 1));
-  fl.addColorStop(1, 'rgba(0,0,0,0)');
-  g.fillStyle = fl;
-  g.beginPath();
-  g.moveTo(-128, -18);
-  g.lineTo(-280, 0);
-  g.lineTo(-128, 18);
-  g.fill();
-  g.restore();
-  // title
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.font = '900 118px Orbitron, sans-serif';
+  g.font = '900 112px Orbitron, sans-serif';
+  const tw = g.measureText('SPACE CADET').width;
+  const ts = Math.min(1, 880 / tw);
+  g.translate(W / 2, 160);
+  g.scale(ts, ts);
+  g.transform(1, 0, -0.14, 1, 0, 0);
+  g.lineJoin = 'round';
+  g.fillStyle = 'rgba(0,0,0,0.65)';
+  g.fillText('SPACE CADET', 8, 10);
+  g.strokeStyle = '#06070d';
+  g.lineWidth = 22;
+  g.strokeText('SPACE CADET', 0, 0);
+  g.strokeStyle = theme.primary;
   g.shadowColor = theme.primary;
-  g.shadowBlur = 40;
-  const tg = g.createLinearGradient(0, 120, 0, 230);
-  tg.addColorStop(0, '#ffffff');
-  tg.addColorStop(1, theme.primary);
-  g.fillStyle = tg;
-  g.fillText('SPACE CADET', W / 2, 170);
-  g.font = '700 46px Orbitron, sans-serif';
-  g.shadowColor = theme.accent;
-  g.fillStyle = theme.accent;
-  g.fillText('GALACTIC  REMASTER', W / 2, 262);
+  g.shadowBlur = 24;
+  g.lineWidth = 10;
+  g.strokeText('SPACE CADET', 0, 0);
   g.shadowBlur = 0;
-  g.strokeStyle = hexToRgba(theme.primary, 0.8);
+  const ch = g.createLinearGradient(0, -52, 0, 52);
+  ch.addColorStop(0, '#ffffff');
+  ch.addColorStop(0.42, '#c7d0e2');
+  ch.addColorStop(0.5, '#4b5468');
+  ch.addColorStop(0.58, '#8f9bb4');
+  ch.addColorStop(1, '#eef3ff');
+  g.fillStyle = ch;
+  g.fillText('SPACE CADET', 0, 0);
+  g.strokeStyle = 'rgba(255,255,255,0.5)';
+  g.lineWidth = 1.5;
+  g.strokeText('SPACE CADET', 0, -1);
+  g.restore();
+
+  // ribbon banner
+  g.save();
+  g.font = '800 34px Orbitron, sans-serif';
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  const sub = 'GALACTIC  REMASTER';
+  const bw = g.measureText(sub).width + 90, bh = 52, by = 266;
+  const bx0 = W / 2 - bw / 2, bx1 = W / 2 + bw / 2;
+  const dark = mixHex(theme.secondary, '#000000', 0.55);
+  for (const s of [-1, 1]) {
+    const x = s < 0 ? bx0 : bx1;
+    g.fillStyle = dark;
+    g.beginPath();
+    g.moveTo(x - 10 * s, by - bh / 2 + 14);
+    g.lineTo(x + 70 * s, by - bh / 2 + 14);
+    g.lineTo(x + 50 * s, by + 8);
+    g.lineTo(x + 70 * s, by + bh / 2 + 14);
+    g.lineTo(x - 10 * s, by + bh / 2 + 14);
+    g.closePath();
+    g.fill();
+    g.fillStyle = '#000000';
+    g.beginPath();
+    g.moveTo(x, by + bh / 2);
+    g.lineTo(x + 0 * s, by + bh / 2 + 14);
+    g.lineTo(x - 10 * s, by + bh / 2 + 14);
+    g.closePath();
+    g.fill();
+  }
+  const rb = g.createLinearGradient(0, by - bh / 2, 0, by + bh / 2);
+  rb.addColorStop(0, mixHex(theme.secondary, '#ffffff', 0.25));
+  rb.addColorStop(0.5, theme.secondary);
+  rb.addColorStop(1, mixHex(theme.secondary, '#000000', 0.35));
+  g.fillStyle = rb;
+  g.fillRect(bx0, by - bh / 2, bw, bh);
+  g.strokeStyle = 'rgba(255,255,255,0.55)';
+  g.lineWidth = 2;
+  g.strokeRect(bx0 + 5, by - bh / 2 + 5, bw - 10, bh - 10);
+  g.lineJoin = 'round';
+  g.strokeStyle = '#07080f';
   g.lineWidth = 6;
-  g.strokeRect(14, 14, W - 28, H - 28);
+  g.strokeText(sub, W / 2, by + 2);
+  g.fillStyle = '#ffffff';
+  g.fillText(sub, W / 2, by + 2);
+  g.restore();
+
+  // print grain and a soft vignette
+  for (let i = 0; i < 6000; i++) {
+    g.fillStyle = R() < 0.5 ? 'rgba(255,255,255,0.035)' : 'rgba(0,0,0,0.06)';
+    g.fillRect(R() * W, R() * H, 2, 2);
+  }
+  const vg = g.createRadialGradient(W / 2, H / 2, H * 0.4, W / 2, H / 2, W * 0.65);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+  g.fillStyle = vg;
+  g.fillRect(0, 0, W, H);
+
+  // frame: black border, chrome pinstripe, corner studs
+  g.strokeStyle = '#05050a';
+  g.lineWidth = 28;
+  g.strokeRect(0, 0, W, H);
+  const pin = g.createLinearGradient(0, 0, W, H);
+  pin.addColorStop(0, '#f4f6fb');
+  pin.addColorStop(0.5, '#7d8597');
+  pin.addColorStop(1, '#e6eaf2');
+  g.strokeStyle = pin;
+  g.lineWidth = 4;
+  g.strokeRect(20, 20, W - 40, H - 40);
+  g.strokeStyle = hexToRgba(theme.primary, 0.7);
+  g.lineWidth = 1.5;
+  g.strokeRect(27, 27, W - 54, H - 54);
+  for (const [x, y] of [[20, 20], [W - 20, 20], [20, H - 20], [W - 20, H - 20]]) {
+    g.save();
+    g.translate(x, y);
+    g.rotate(Math.PI / 4);
+    g.fillStyle = pin;
+    g.fillRect(-9, -9, 18, 18);
+    g.fillStyle = theme.primary;
+    g.fillRect(-4, -4, 8, 8);
+    g.restore();
+  }
   return c;
 }
 
