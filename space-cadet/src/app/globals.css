@@ -159,6 +159,40 @@ canvas.game-canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; di
 .tiltbar { position: absolute; left: 50%; bottom: calc(34px + var(--safe-b)); width: 120px; height: 4px; transform: translateX(-50%); background: rgba(255,255,255,0.06); border-radius: 3px; overflow: hidden; opacity: 0; transition: opacity 0.3s; }
 .tiltbar.show { opacity: 1; }
 .tiltbar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), var(--danger)); }
+/* combo meter: sits on the apron below the flippers, in view while you aim but clear of the ball */
+.combo-meter {
+  --cc: #29e3ff;
+  position: absolute; left: calc((100vw - var(--panel-w, 0px)) / 2); bottom: calc(10px + var(--safe-b));
+  width: min(260px, 66vw); padding: 5px 11px 6px; border-radius: 11px; text-align: left;
+  background: rgba(4, 6, 14, 0.7);
+  border: 1px solid color-mix(in srgb, var(--cc) 60%, transparent);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--cc) 40%, transparent), inset 0 0 14px color-mix(in srgb, var(--cc) 18%, transparent);
+  transform: translateX(-50%); transition: opacity 0.2s, transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+}
+.combo-meter.off { opacity: 0; transform: translateX(-50%) translateY(10px) scale(0.92); }
+.combo-meter .cm-head { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 0 7px; }
+.combo-meter .cm-x { font: 900 26px/1 Orbitron, sans-serif; color: #fff; letter-spacing: 0.03em; text-shadow: 0 0 6px var(--cc), 0 0 18px var(--cc); }
+.combo-meter .cm-lbl { font: 800 11px Orbitron, sans-serif; letter-spacing: 0.18em; color: var(--cc); text-shadow: 0 0 8px var(--cc); white-space: nowrap; overflow: hidden; min-width: 0; }
+.combo-meter .cm-next { font: 700 11px 'Share Tech Mono', monospace; letter-spacing: 0.06em; color: #fff; opacity: 0.9; white-space: nowrap; }
+.combo-meter .cm-bar { height: 6px; margin-top: 5px; border-radius: 4px; background: rgba(255, 255, 255, 0.1); overflow: hidden; }
+.combo-meter .cm-bar > div { height: 100%; background: var(--cc); box-shadow: 0 0 10px var(--cc); transform-origin: left center; transform: scaleX(0); }
+.combo-meter .cm-bar > div.low { background: var(--danger); box-shadow: 0 0 10px var(--danger); animation: cm-blink 0.3s steps(2) infinite; }
+.combo-meter.ready .cm-head { grid-template-columns: 1fr auto; grid-template-areas: 'x next' 'lbl lbl'; gap: 1px 7px; }
+.combo-meter.ready .cm-x { grid-area: x; font-size: 13px; letter-spacing: 0.2em; }
+.combo-meter.ready .cm-next { grid-area: next; }
+.combo-meter.ready .cm-lbl { grid-area: lbl; font: 600 10px var(--ui); letter-spacing: 0.06em; color: #dff6ff; text-shadow: none; white-space: normal; }
+.combo-meter.ended { opacity: 0.85; }
+.combo-meter.ended .cm-bar, .combo-meter.ended .cm-next { display: none; }
+.combo-meter.hot { box-shadow: 0 0 26px color-mix(in srgb, var(--cc) 65%, transparent), inset 0 0 18px color-mix(in srgb, var(--cc) 30%, transparent); }
+.combo-meter.pop { animation: cm-pop 0.35s ease-out; }
+@keyframes cm-pop {
+  0% { transform: translateX(-50%) scale(1.3); filter: brightness(1.8); }
+  100% { transform: translateX(-50%) scale(1); filter: brightness(1); }
+}
+@keyframes cm-blink { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .combo-meter.pop, .combo-meter .cm-bar > div.low { animation: none; }
+}
 .fps { position: absolute; left: 50%; top: calc(4px + var(--safe-t)); transform: translateX(-50%); font: 11px 'Share Tech Mono', monospace; color: #8f8; }
 .pause-btn {
   pointer-events: auto; position: absolute; right: calc(14px + var(--safe-r) + var(--panel-w, 0px)); bottom: calc(14px + var(--safe-b));

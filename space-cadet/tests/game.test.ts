@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { Game, SCORE, type GameEvent } from '../src/game/game';
+import { Game, SCORE, COMBO_STEP, COMBO_WINDOW, type GameEvent } from '../src/game/game';
 import { Autopilot } from '../src/game/autopilot';
 import { MISSIONS, RANKS, type GoalKind } from '../src/game/missions';
 import { BLACK_HOLE, BUMPERS, PLUNGER, selectTable } from '../src/table/layout';
@@ -337,6 +337,55 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
     expect(lit[1]).toBe((SCORE.litRampStart + SCORE.litRampStep) * g.playfieldMult);
     expect(g.litRamp).toBe('rampL');
     expect(g.gs.litRamps).toBe(2);
+  });
+
+  it('the combo meter: shots inside the window build a combo, and the meter knows the time left and the next value', () => {
+    const g = new Game({ mode: 'classic', seed: 21 });
+    const combos: { count: number; ended?: boolean }[] = [];
+    const comboScores: number[] = [];
+    g.on((e) => {
+      if (e.type === 'combo') combos.push({ count: e.count, ended: e.ended });
+      if (e.type === 'score' && e.label?.startsWith('COMBO')) comboScores.push(e.amount);
+    });
+    g.start();
+    launch(g);
+    const ball = g.world.balls[0];
+    expect(g.comboLeft).toBe(0);
+    I(g).rampMade('rampL', ball);
+    expect(g.combo).toBe(1);
+    expect(g.comboLeft).toBe(1);
+    expect(g.comboNext).toBe(COMBO_STEP * 2 * g.playfieldMult);
+    g.comboTimer = COMBO_WINDOW / 2; // half the window has gone by
+    expect(g.comboLeft).toBeCloseTo(0.5);
+    I(g).rampMade('rampR', ball);
+    I(g).rampMade('rampL', ball);
+    expect(g.combo).toBe(3);
+    expect(comboScores).toEqual([COMBO_STEP * 2 * g.playfieldMult, COMBO_STEP * 3 * g.playfieldMult]);
+    expect(combos).toEqual([{ count: 1, ended: undefined }, { count: 2, ended: undefined }, { count: 3, ended: undefined }]);
+    // let the window run out: the combo ends once, and the meter empties
+    g.comboTimer = 0.01;
+    run(g, 0.05);
+    expect(g.combo).toBe(0);
+    expect(g.comboLeft).toBe(0);
+    expect(combos.at(-1)).toEqual({ count: 3, ended: true });
+    expect(combos.filter((c) => c.ended).length).toBe(1);
+    expect(g.maxCombo).toBe(3);
+  });
+
+  it('a single shot opens the combo window but ends quietly', () => {
+    const g = new Game({ mode: 'classic', seed: 22 });
+    const combos: { count: number; ended?: boolean }[] = [];
+    g.on((e) => e.type === 'combo' && combos.push({ count: e.count, ended: e.ended }));
+    g.start();
+    launch(g);
+    I(g).rampMade('rampL', g.world.balls[0]);
+    g.comboTimer = 0.01;
+    run(g, 0.05);
+    expect(combos).toEqual([{ count: 1, ended: undefined }]);
+    // the next shot opens a fresh window
+    I(g).rampMade('rampL', g.world.balls[0]);
+    expect(g.combo).toBe(1);
+    expect(g.comboTimer).toBe(COMBO_WINDOW);
   });
 
   it('every third lit ramp lights both ramps for a while; the value resets each ball', () => {

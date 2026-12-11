@@ -36,7 +36,9 @@ export type GameEvent =
   | { type: 'music'; intensity: number }
   | { type: 'haptic'; ms: number }
   | { type: 'bonus'; lines: { label: string; value: number }[]; total: number; mult: number }
-  | { type: 'show'; kind: ShowKind; color: string; duration: number };
+  | { type: 'show'; kind: ShowKind; color: string; duration: number }
+  /** a combo shot was made (count 1 opens the window), or the window ran out (ended) */
+  | { type: 'combo'; count: number; ended?: boolean };
 
 export type Phase = 'attract' | 'playing' | 'bonus' | 'gameOver';
 
@@ -46,6 +48,11 @@ export interface GameOptions {
   campaign?: { rank: number; mission: number; loop: number };
   seed?: number;
 }
+
+/** seconds you have after a ramp, orbit or black hole shot to make the next one count as a combo */
+export const COMBO_WINDOW = 4;
+/** each combo shot scores this times its combo number */
+export const COMBO_STEP = 25_000;
 
 export const SCORE = {
   bumper: 2_500,
@@ -314,6 +321,7 @@ export class Game {
     this.bonusCounts = { ramps: 0, orbits: 0, targets: 0, bumpers: 0, missions: 0, spins: 0 };
     this.lanes = [false, false, false];
     this.combo = 0;
+    this.comboTimer = 0;
     this.litRampValue = SCORE.litRampStart;
     this.litRampChain = 0;
     this.bothRampsTime = 0;
@@ -455,13 +463,24 @@ export class Game {
       this.combo++;
       this.maxCombo = Math.max(this.maxCombo, this.combo);
       if (this.combo >= 2) {
-        this.addScore(25_000 * this.combo, x, y, `COMBO x${this.combo}`);
+        this.addScore(COMBO_STEP * this.combo, x, y, `COMBO x${this.combo}`);
         this.emit({ type: 'sfx', name: 'combo', pitch: 1 + this.combo * 0.08 });
         if (this.combo === 3) this.emit({ type: 'voice', text: 'Combo!' });
         if (this.combo >= 4) this.slowmo(0.7);
       }
     } else this.combo = 1;
-    this.comboTimer = 4;
+    this.comboTimer = COMBO_WINDOW;
+    this.emit({ type: 'combo', count: this.combo });
+  }
+
+  /** share of the combo window still left, 1 right after a shot down to 0 */
+  get comboLeft() {
+    return this.combo > 0 ? Math.max(0, Math.min(1, this.comboTimer / COMBO_WINDOW)) : 0;
+  }
+
+  /** what the next combo shot would score right now */
+  get comboNext() {
+    return Math.round(COMBO_STEP * (this.combo + 1) * this.playfieldMult * (this.multiball ? 2 : 1));
   }
 
   slowmo(duration: number) {
@@ -1316,7 +1335,10 @@ export class Game {
     if (this.skillTimer > 0) this.skillTimer -= dt;
     if (this.comboTimer > 0) {
       this.comboTimer -= dt;
-      if (this.comboTimer <= 0) this.combo = 0;
+      if (this.comboTimer <= 0) {
+        if (this.combo >= 2) this.emit({ type: 'combo', count: this.combo, ended: true });
+        this.combo = 0;
+      }
     }
     if (this.nudgeCooldown > 0) this.nudgeCooldown -= dt;
     if (this.kickbackCooldown > 0) this.kickbackCooldown -= dt;
