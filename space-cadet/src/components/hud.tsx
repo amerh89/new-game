@@ -6,6 +6,10 @@ import { MISSIONS, RANKS } from '@/game/missions';
 import { RAMPS, TEXT } from '@/table/layout';
 import { RankBadge } from './rank-badge';
 
+/** combo colours: x1 (window open), x2, x3, x4, x5 and up */
+const COMBO_COLORS = ['#7fdcff', '#29e3ff', '#5affc8', '#ffcf3a', '#ff3df2'];
+export const comboColor = (n: number) => COMBO_COLORS[Math.max(0, Math.min(COMBO_COLORS.length - 1, n - 1))];
+
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
@@ -65,6 +69,12 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
   const msgBot = useRef<HTMLDivElement>(null);
   const msgBox = useRef<HTMLDivElement>(null);
   const ballNo = useRef<HTMLDivElement>(null);
+  const comboRef = useRef<HTMLDivElement>(null);
+  const comboX = useRef<HTMLDivElement>(null);
+  const comboLbl = useRef<HTMLDivElement>(null);
+  const comboFill = useRef<HTMLDivElement>(null);
+  const comboNext = useRef<HTMLDivElement>(null);
+  const comboEnd = useRef<{ count: number; until: number } | null>(null);
   const cache = useRef<Record<string, string | number>>({});
   const queue = useRef<Banner[]>([]);
   const current = useRef<{ until: number; priority: number } | null>(null);
@@ -104,6 +114,46 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
         b.classList.add('show');
       }
       current.current = { until: now + m.time * 1000, priority: m.priority };
+    };
+
+    /** the combo meter over the table: the combo number, a bar that drains while the window is open, and what the next shot is worth */
+    const updateCombo = (g: Game, now: number) => {
+      const el = comboRef.current;
+      if (!el) return;
+      const live = g.phase === 'playing' && !g.tilted && g.combo > 0 && g.comboTimer > 0;
+      const end = comboEnd.current && comboEnd.current.until > now ? comboEnd.current : null;
+      let state = 'off';
+      if (live) state = g.combo >= 2 ? 'on' : 'ready';
+      else if (end) state = 'ended';
+      if (cache.current.comboState !== state) {
+        cache.current.comboState = state;
+        el.classList.remove('off', 'on', 'ready', 'ended');
+        el.classList.add(state);
+      }
+      if (state === 'off') return;
+      const n = live ? g.combo : end!.count;
+      const color = comboColor(n);
+      if (cache.current.comboCol !== color) {
+        cache.current.comboCol = color;
+        el.style.setProperty('--cc', color);
+      }
+      el.classList.toggle('hot', live && n >= 4);
+      set('comboX', comboX.current, state === 'ready' ? 'COMBO' : `x${n}`);
+      set('comboLbl', comboLbl.current, state === 'ready' ? `HIT A RAMP, ${TEXT.orbit} OR ${TEXT.hole} NEXT` : state === 'ended' ? 'COMBO OVER' : 'COMBO');
+      set('comboNext', comboNext.current, state === 'ended' ? '' : `NEXT +${fmt(g.comboNext)}`);
+      const left = live ? g.comboLeft : 0;
+      if (comboFill.current) {
+        comboFill.current.style.transform = `scaleX(${left.toFixed(3)})`;
+        comboFill.current.classList.toggle('low', left < 0.3);
+      }
+    };
+
+    const comboPop = () => {
+      const el = comboRef.current;
+      if (!el) return;
+      el.classList.remove('pop');
+      void el.offsetWidth;
+      el.classList.add('pop');
     };
 
     const message = (text: string, sub: string | undefined, time = 2, color?: string, priority = 1) => {
@@ -167,10 +217,10 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
         else if (g.multiballKind === 'frenzy') status = `${TEXT.frenzy} · ${g.ballsInPlay + g.autoLaunchQueue} BALLS · POT ${fmt(g.frenzyPot)}`;
         else if (g.hurry > 0) status = `HURRY-UP ${fmt(g.hurry)} · ${TEXT.hole}`;
         else if (g.multiball) status = `MULTIBALL · ${g.ballsInPlay + g.autoLaunchQueue} BALLS${g.superJackpotLit ? ` · SUPER JACKPOT AT THE ${TEXT.hole}` : ''}`;
-        else if (g.combo >= 2) status = `COMBO x${g.combo}`;
         else if (g.bothRampsTime > 0) status = `BOTH RAMPS LIT ${Math.ceil(g.bothRampsTime)}s · ${fmt(g.litRampValue)}`;
         else if (g.ballInPlay) status = `LIT RAMP: ${g.litRamp === 'rampL' ? RAMPS[0].name : RAMPS[1].name} · ${fmt(g.litRampValue)}`;
         set('status', statusRef.current, status);
+        updateCombo(g, now);
         tiltRef.current?.classList.toggle('show', g.tiltMeter > 0.15 || g.tiltWarnings > 0);
         if (tiltFill.current) tiltFill.current.style.width = `${Math.min(100, g.tiltMeter * 100)}%`;
         fpsRef.current?.classList.toggle('hidden', !showFps);
@@ -198,9 +248,17 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
       clearMessages() {
         queue.current = [];
         current.current = null;
+        comboEnd.current = null;
         bannerRef.current?.classList.remove('show');
       },
       onGameEvent(e) {
+        if (e.type === 'combo') {
+          if (e.ended) comboEnd.current = { count: e.count, until: performance.now() + 1300 };
+          else {
+            comboEnd.current = null;
+            if (e.count >= 2) comboPop();
+          }
+        }
         if (e.type === 'message') message(e.text, e.sub, e.time ?? 2, e.color, e.priority ?? 1);
         if (e.type === 'bonus') {
           setBonus({ lines: e.lines, total: e.total, mult: e.mult });
@@ -287,6 +345,16 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
         <div id="banner" ref={bannerRef} className="banner">
           <div className="b-text" ref={bannerText} />
           <div className="b-sub" ref={bannerSub} />
+        </div>
+        <div id="combo" ref={comboRef} className="combo-meter off" aria-hidden="true">
+          <div className="cm-head">
+            <div className="cm-x" ref={comboX} />
+            <div className="cm-lbl" ref={comboLbl} />
+            <div className="cm-next" ref={comboNext} />
+          </div>
+          <div className="cm-bar">
+            <div ref={comboFill} />
+          </div>
         </div>
         <div id="tiltbar" ref={tiltRef} className="tiltbar">
           <div ref={tiltFill} />
