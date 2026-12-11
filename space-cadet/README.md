@@ -60,6 +60,7 @@ Touch input is tracked per finger, so both flippers work at the same time. Every
 - **Meteor Storm** (Feeding Frenzy on Midnight Trench): clear the drop-target bank twice for a 2-ball multiball. Bumpers and slingshots score 5×, and every hit grows a pot that you collect by shooting the Black Hole (the Trench).
 - When any multiball ends, the screen shows how many points it made.
 - **Lit ramps:** one ramp is always lit, with its lights chasing and pulsing. Shooting the lit ramp scores 100,000, then 200,000 and so on up to 1,000,000, and lights the other ramp. Every third lit-ramp shot lights both ramps for 15 seconds. The value goes back to 100,000 on each new ball. The ramp lights also flash as the ball climbs.
+- **Combo meter:** a ramp, orbit or black hole shot opens a 4-second combo window. Each shot made inside it adds to the combo and scores 25,000 times the combo number. A panel on the apron below the flippers shows the combo number, a bar that drains as the window runs out (red near the end) and what the next combo shot is worth. It works on all three tables.
 - **Tilt:** nudging fills a tilt meter. After two warnings the table tilts: flippers go dead and the end-of-ball bonus is lost.
 
 ## Second table: Midnight Trench
