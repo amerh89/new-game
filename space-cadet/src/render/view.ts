@@ -17,7 +17,7 @@ import {
   drawPlayfield, canvasTexture, drawBackglass, drawApron, drawBumperCap, drawStripes, drawChevrons, drawSky,
   drawRoughness, drawWood, drawBrushed, drawGlassSheen, PF, PF_W, PF_H,
 } from './textures';
-import { drawNeonChase } from './neon-art';
+import { drawNeonChase, drawLedDot, drawStreetPulse } from './neon-art';
 import { Particles, Rings, Popups } from './particles';
 import { loadRoomHDR, loadCabinetWood } from './assets';
 
@@ -166,6 +166,10 @@ export class TableView {
   private wormholeGlow?: THREE.MeshBasicMaterial;
   /** neon city table: glowing tubes along the walls (empty on the other tables) */
   private neonTubes: { mat: THREE.MeshBasicMaterial; tex: THREE.Texture; phase: number }[] = [];
+  /** neon city table: glowing lights laid on the floor (LED strips, street lines, rings) */
+  private neonFloor: { mat: THREE.MeshBasicMaterial; color: THREE.Color; tex?: THREE.Texture; speed: number; phase: number; base: number; kind: 'steady' | 'pulse' }[] = [];
+  /** neon city table: the glowing edge and stripe of each flipper */
+  private neonFlippers: { band: THREE.MeshBasicMaterial; stripe: THREE.MeshBasicMaterial }[] = [];
   private holeMat!: THREE.ShaderMaterial;
   private holeBeam!: THREE.Mesh;
   private keyLight!: THREE.DirectionalLight;
@@ -238,7 +242,10 @@ export class TableView {
     this.buildEnvironment();
     this.buildPlayfield();
     this.buildWalls();
-    if (currentTable.id === 'neon') this.buildNeonTubes();
+    if (currentTable.id === 'neon') {
+      this.buildNeonTubes();
+      this.buildNeonFloor();
+    }
     this.buildCabinet();
     this.buildBumpers();
     this.buildSlings();
@@ -498,7 +505,8 @@ export class TableView {
     };
     let n = 0;
     for (const wd of walls) {
-      if (wd.layer !== 0 || (wd.style !== 'outer' && wd.style !== 'guide')) continue;
+      // every wall on the playfield floor gets a tube: cabinet, rails, lane dividers, sling rubbers
+      if (wd.layer !== 0 || wd.style === 'pocket' || wd.style === 'gate' || wd.style === 'ramp') continue;
       if (wd.pts.length < 2) continue;
       const h = wd.height + 0.25;
       const path = new THREE.CurvePath<THREE.Vector3>();
@@ -511,7 +519,8 @@ export class TableView {
       }
       if (!path.curves.length) continue;
       const segs = Math.max(8, Math.round(len * 2));
-      const geo = new THREE.TubeGeometry(path as unknown as THREE.Curve<THREE.Vector3>, segs, 0.32, 8, false);
+      const radius = wd.style === 'outer' || wd.style === 'guide' ? 0.32 : 0.26;
+      const geo = new THREE.TubeGeometry(path as unknown as THREE.Curve<THREE.Vector3>, segs, radius, 8, false);
       // colour each ring of vertices by how far along the tube it is
       const uv = geo.attributes.uv as THREE.BufferAttribute;
       const colors = new Float32Array(uv.count * 3);
@@ -530,6 +539,76 @@ export class TableView {
       this.neonTubes.push({ mat, tex, phase: n * 1.7 });
       n++;
     }
+  }
+
+  /**
+   * Neon city table: lights on the playfield floor, so the inside of the table
+   * glows and not only its edges. Glowing street lines cross the floor with a
+   * light pulse running along each, LED strips run up the lanes, and neon rings
+   * circle the vault, the bumpers and the targets.
+   */
+  private buildNeonFloor() {
+    const C = { cyan: '#18f0ff', pink: '#ff2bd6', purple: '#9b4dff', yellow: '#ffe14d', green: '#39ff88', red: '#ff3355' };
+    const flat = (mat: THREE.MeshBasicMaterial, geo: THREE.BufferGeometry, x: number, y: number, h: number, rot = 0) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.rotation.x = -Math.PI / 2;
+      m.rotation.z = rot;
+      tp(x, y, h, m.position);
+      m.renderOrder = 3;
+      this.table.add(m);
+      return m;
+    };
+    const glowMat = (color: string, map?: THREE.Texture) => {
+      const mat = new THREE.MeshBasicMaterial({
+        color: new THREE.Color(color), map, transparent: true, blending: THREE.AdditiveBlending,
+        depthWrite: false, toneMapped: false, side: THREE.DoubleSide,
+      });
+      this.disposables.push(mat);
+      return mat;
+    };
+    let n = 0;
+    // a strip from (x0,y0) to (x1,y1) laid on the floor, textured along its length
+    const strip = (x0: number, y0: number, x1: number, y1: number, width: number, color: string, draw: () => HTMLCanvasElement,
+      tile: number, speed: number, base: number, kind: 'steady' | 'pulse') => {
+      const len = Math.hypot(x1 - x0, y1 - y0);
+      const tex = canvasTexture(draw(), true, 4);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.repeat.set(Math.max(1, Math.round(len / tile)), 1);
+      const mat = glowMat(color, tex);
+      // the plane runs along x; turn it to point from start to end (table y is -z in 3D)
+      flat(mat, new THREE.PlaneGeometry(len, width), (x0 + x1) / 2, (y0 + y1) / 2, 0.05 + n * 0.0005, Math.atan2(y1 - y0, x1 - x0));
+      this.neonFloor.push({ mat, color: new THREE.Color(color), tex, speed, phase: n * 1.3, base, kind });
+      n++;
+    };
+    const ring = (x: number, y: number, r: number, w: number, color: string, base: number, kind: 'steady' | 'pulse') => {
+      const mat = glowMat(color);
+      flat(mat, new THREE.RingGeometry(r - w / 2, r + w / 2, 64), x, y, 0.06 + n * 0.0005);
+      this.neonFloor.push({ mat, color: new THREE.Color(color), speed: 0, phase: n * 1.3, base, kind });
+      n++;
+    };
+
+    // glowing streets across the open floor, each with a pulse of light running along it
+    const streets: [number, number, number, number, string][] = [
+      [7, 34, 7, 88, C.purple], [15, 22, 15, 100, C.cyan], [35, 22, 35, 100, C.pink], [43, 34, 43, 88, C.purple],
+      [4, 46, 46, 46, C.cyan], [4, 58, 46, 58, C.purple], [4, 90, 46, 90, C.pink],
+    ];
+    for (const [x0, y0, x1, y1, col] of streets) strip(x0, y0, x1, y1, 1.1, col, drawStreetPulse, 26, 0.35, 0.9, 'steady');
+    // LED strips up the inlanes and outlanes, and beside the belt of lights
+    const leds: [number, number, number, number, string][] = [
+      [2.75, 15, 2.75, 31, C.red], [47.45, 15, 47.45, 31, C.red],
+      [6.55, 24, 6.55, 31, C.cyan], [43.45, 24, 43.45, 31, C.cyan],
+      [currentTable.belt.from[0] - 1.2, currentTable.belt.from[1], currentTable.belt.to[0] - 1.2, currentTable.belt.to[1], C.yellow],
+      [10.5, 4, 2, 12, C.pink], [39.5, 4, 48, 12, C.pink],
+    ];
+    for (const [x0, y0, x1, y1, col] of leds) strip(x0, y0, x1, y1, 0.9, col, drawLedDot, 0.9, 1.4, 1.2, 'steady');
+    // rings: the vault, every bumper, the mission targets and the antenna
+    ring(BLACK_HOLE.x, BLACK_HOLE.y, BLACK_HOLE.ringR, 0.45, C.pink, 1.3, 'pulse');
+    ring(BLACK_HOLE.x, BLACK_HOLE.y, BLACK_HOLE.ringR - 1.6, 0.3, C.cyan, 1.1, 'pulse');
+    BUMPERS.forEach((b, i) => ring(b.x, b.y, b.r + 1.3, 0.35, [C.cyan, C.pink, C.yellow, C.green, C.green][i] ?? C.cyan, 1.2, 'pulse'));
+    MISSION_TARGETS.forEach((m) => ring(m.cx, m.cy, 2.1, 0.25, C.yellow, 1, 'pulse'));
+    ring(SATELLITE.cx, SATELLITE.cy, 2.4, 0.25, C.yellow, 1, 'pulse');
+    for (const st of STANDUPS) ring(st.cx, st.cy, 1.6, 0.22, C.green, 1, 'pulse');
+    for (const d of DROPS) ring(d.cx, d.cy, 1.7, 0.22, C.pink, 1, 'pulse');
   }
 
   private buildCabinet() {
@@ -701,6 +780,15 @@ export class TableView {
       rods.position.y = -0.95;
       for (const m of [base, skirt, cap]) m.castShadow = true;
       group.add(base, skirt, lamp, body, cap, ring);
+      if (currentTable.id === 'neon') {
+        // a neon tube around the foot of each bumper, and a brighter lit body
+        bodyMat.emissiveIntensity = 1.1;
+        const neonMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.8), toneMapped: false });
+        this.disposables.push(neonMat);
+        const neon = new THREE.Mesh(new THREE.TorusGeometry(3.05, 0.2, 10, 56).rotateX(Math.PI / 2), neonMat);
+        neon.position.y = 0.32;
+        group.add(neon);
+      }
       this.table.add(group);
       this.bumpers.push({ group, cap, capMat, body: bodyMat, lamp: lampMat, color: new THREE.Color(color), skirt, ring });
     });
@@ -788,6 +876,16 @@ export class TableView {
       const nut = new THREE.Mesh(new THREE.SphereGeometry(0.42, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), chrome);
       nut.position.y = 1.93;
       body.castShadow = rub.castShadow = true;
+      if (currentTable.id === 'neon') {
+        // neon flippers: a dark glossy bat with a glowing neon band and stripe
+        const band = new THREE.MeshBasicMaterial({ color: new THREE.Color('#18f0ff').multiplyScalar(1.6), toneMapped: false });
+        const glowStripe = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff2bd6').multiplyScalar(1.4), toneMapped: false });
+        this.disposables.push(band, glowStripe);
+        (rub as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material = band;
+        (stripe as THREE.Mesh<THREE.BufferGeometry, THREE.Material>).material = glowStripe;
+        body.material = this.phys({ color: 0x1a1030, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.05, emissive: new THREE.Color('#9b4dff'), emissiveIntensity: 0.25 });
+        this.neonFlippers.push({ band, stripe: glowStripe });
+      }
       const g = new THREE.Group();
       g.add(body, rub, pinline, stripe, washer, nut);
       tp(f.px, f.py, 0, g.position);
@@ -1318,6 +1416,8 @@ export class TableView {
     this.rampLedMats = [];
     this.rampLanes = [];
     this.neonTubes = [];
+    this.neonFloor = [];
+    this.neonFlippers = [];
     this.themeLights = [];
     this.rings = new Rings(18);
     this.popups = new Popups(10);
@@ -1679,6 +1779,23 @@ export class TableView {
       const k = lit ? 1.5 + 1.1 * pulse : 0.12;
       lane.mat.color.copy(this.rampColors[lane.id === 'rampL' ? 0 : 1]).multiplyScalar(k + game.rampFlash[lane.id] * 3);
     }
+    // neon floor lights: LED strips and street pulses run along; rings breathe
+    for (const nf of this.neonFloor) {
+      if (nf.tex) nf.tex.offset.x -= rdt * nf.speed * (game.multiball ? 3 : 1);
+      let k = nf.base * (nf.kind === 'pulse' ? 0.8 + 0.35 * Math.sin(t * 3 + nf.phase) : 1) + game.promotionGlow * 0.6;
+      if (game.multiball) k *= 1.3 + 0.3 * Math.sin(t * 9 + nf.phase);
+      if (game.tilted) k = Math.sin(t * 31 + nf.phase * 2) > 0.7 ? 0.6 : 0.05;
+      nf.mat.color.copy(nf.color).multiplyScalar(k);
+    }
+    // neon flippers flare when flipped
+    [game.t.flipL, game.t.flipR].forEach((f, i) => {
+      const nf = this.neonFlippers[i];
+      if (!nf) return;
+      const up = Math.min(1, Math.abs(f.angle - f.restAngle) / 0.6);
+      const k = game.tilted ? 0.15 : 1.5 + up * 1.8 + (game.multiball ? 0.4 * Math.sin(t * 9 + i) : 0);
+      nf.band.color.set('#18f0ff').multiplyScalar(k);
+      nf.stripe.color.set('#ff2bd6').multiplyScalar(k * 0.9);
+    });
     // neon tubes: a steady hum, faster and brighter in multiball, flickering on tilt
     for (const nt of this.neonTubes) {
       nt.tex.offset.x -= rdt * (game.multiball ? 0.9 : 0.25);

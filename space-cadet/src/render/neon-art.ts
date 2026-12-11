@@ -430,3 +430,44 @@ export function drawNeonChase(): HTMLCanvasElement {
   g.fillRect(0, 0, 128, 4);
   return c;
 }
+
+/** One LED: a bright dot with a soft halo, tiled along an LED strip. */
+export function drawLedDot(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 32;
+  const g = c.getContext('2d')!;
+  const gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  gr.addColorStop(0, 'rgb(255,255,255)');
+  gr.addColorStop(0.25, 'rgb(230,230,230)');
+  gr.addColorStop(0.5, 'rgb(70,70,70)');
+  gr.addColorStop(1, 'rgb(0,0,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 32, 32);
+  return c;
+}
+
+/** A glowing street line on the floor: dim light with one bright pulse that runs along it. */
+export function drawStreetPulse(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 256;
+  c.height = 16;
+  const g = c.getContext('2d')!;
+  const across = g.createLinearGradient(0, 0, 0, 16);
+  across.addColorStop(0, 'rgb(0,0,0)');
+  across.addColorStop(0.5, 'rgb(255,255,255)');
+  across.addColorStop(1, 'rgb(0,0,0)');
+  g.fillStyle = across;
+  g.fillRect(0, 0, 256, 16);
+  // dim the whole line, then leave one bright pulse
+  g.globalCompositeOperation = 'multiply';
+  const along = g.createLinearGradient(0, 0, 256, 0);
+  along.addColorStop(0, 'rgb(70,70,70)');
+  along.addColorStop(0.7, 'rgb(70,70,70)');
+  along.addColorStop(0.88, 'rgb(255,255,255)');
+  along.addColorStop(0.92, 'rgb(255,255,255)');
+  along.addColorStop(1, 'rgb(70,70,70)');
+  g.fillStyle = along;
+  g.fillRect(0, 0, 256, 16);
+  return c;
+}

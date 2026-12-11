@@ -81,7 +81,10 @@ Tables are defined in `src/table/tables.ts`; `selectTable()` in `src/table/layou
 
 - **Skyway** and **Maglev** ramps, **The Vault** (missions, locks, jackpots), three **power node** bumpers over the vault and two more on the right.
 - The **Billboards** drop targets, the **Signal Bank** standups, the **Antenna** target and the **ZAP** lanes at the top.
-- Every cabinet wall and guide rail carries a 3D neon tube with light running along it. The tubes hum faster and brighter in multiball and flicker on a tilt.
+- Every wall on the playfield (cabinet, rails, lane dividers, slingshot rubbers) carries a 3D neon tube with light running along it.
+- The inside glows too: neon street lines cross the floor with pulses of light running along them, LED strips run up the lanes, neon rings circle the vault, the bumpers and every target, and each bumper has a neon tube around its foot.
+- The flippers are neon: a glowing cyan edge and pink stripe that flare brighter each time you flip.
+- All of it runs faster and brighter in multiball and flickers on a tilt.
 - Ranks run from **Rookie** to **Neon Legend**, and the nine missions become jobs (Power Up, Signal Check, Billboard Blitz, Vault Heist, Midnight Run and so on).
 - The rules, lit ramps, multiball and hit effects are the same as on the other tables.
 
