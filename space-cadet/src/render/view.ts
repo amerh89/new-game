@@ -1561,16 +1561,23 @@ export class TableView {
     for (const m of this.insertInstanced) if (m.instanceColor) m.instanceColor.needsUpdate = true;
 
     // ramps
-    const speed = game.multiball ? 3 : 1.2;
-    this.rampLedTex.forEach((tex) => (tex.offset.x -= rdt * speed));
+    // a lit ramp chases fast and pulses bright; the other one idles dim
+    const rampLit = (id: 'rampL' | 'rampR') =>
+      game.jackpotsLit[id] || game.isRampLit(id) || (L[id === 'rampL' ? 'arrowRampL' : 'arrowRampR'] ?? 0) > 0.5;
+    const pulse = 0.75 + 0.25 * Math.sin(t * 7);
+    this.rampLedTex.forEach((tex, i) => {
+      const id = i < 2 ? 'rampL' : 'rampR';
+      const speed = game.multiball ? 3 : rampLit(id) ? 2.6 : 0.8;
+      tex.offset.x -= rdt * speed;
+    });
     this.rampLedMats.forEach((m, i) => {
       const id = i < 2 ? 'rampL' : 'rampR';
-      const lit = game.jackpotsLit[id as 'rampL'] || (L[id === 'rampL' ? 'arrowRampL' : 'arrowRampR'] ?? 0) > 0.5;
-      m.color.copy(this.rampColors[i < 2 ? 0 : 1]).multiplyScalar(0.35 + game.rampFlash[id as 'rampL'] * 5 + (lit ? 1.8 : 0));
+      const lit = rampLit(id);
+      m.color.copy(this.rampColors[i < 2 ? 0 : 1]).multiplyScalar(0.35 + game.rampFlash[id] * 5 + (lit ? 2.2 * pulse : 0));
     });
     if (this.wormholeGlow) {
-      const lit = game.jackpotsLit.rampR || (L['arrowRampR'] ?? 0) > 0.5;
-      this.wormholeGlow.color.copy(this.rampColors[1]).multiplyScalar(0.55 + game.rampFlash.rampR * 6 + (lit ? 1.4 : 0));
+      const lit = rampLit('rampR');
+      this.wormholeGlow.color.copy(this.rampColors[1]).multiplyScalar(0.55 + game.rampFlash.rampR * 6 + (lit ? 1.6 * pulse : 0));
     }
     // black hole
     this.holeMat.uniforms.time.value = t * (game.holeBall ? 3 : 1);

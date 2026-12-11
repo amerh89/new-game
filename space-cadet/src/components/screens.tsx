@@ -503,7 +503,7 @@ function Howto({ inPause, go }: { inPause: boolean; go: (s: ScreenId) => () => v
             <p>Shoot the <b>{TEXT.hole.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase())}</b> when it glows to accept a mission. Complete its objectives before the timer runs out to earn a <b>promotion</b>.</p>
             <div className="ranklist">{RANKS.map((r) => <span key={r}>{r}</span>)}</div>
             <h4>SCORING</h4>
-            <p>Roll through all three <b>NAV lanes</b> to raise the multiplier (flippers rotate lit lanes). Make <b>both ramps</b> to light <b>lock</b>; lock two balls for <b>multiball</b> and jackpots; the super jackpot adds a ball. The <b>{TEXT.dropBank.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase())}</b> arms the <b>kickback</b>, and clearing it twice starts a 2-ball <b>{TEXT.frenzy.toLowerCase()}</b> with 5× bumpers. Plunge into the flashing lane for a <b>skill shot</b>.</p>
+            <p>Roll through all three <b>NAV lanes</b> to raise the multiplier (flippers rotate lit lanes). The flashing ramp is the <b>lit ramp</b>: shoot it for growing points, then shoot the other ramp, which lights next. Every third lit ramp lights <b>both ramps</b> for 15 seconds. Make <b>both ramps</b> to light <b>lock</b>; lock two balls for <b>multiball</b> and jackpots; the super jackpot adds a ball. The <b>{TEXT.dropBank.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase())}</b> arms the <b>kickback</b>, and clearing it twice starts a 2-ball <b>{TEXT.frenzy.toLowerCase()}</b> with 5× bumpers. Plunge into the flashing lane for a <b>skill shot</b>.</p>
           </div>
         </div>
         <div className="foot">

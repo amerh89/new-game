@@ -13,6 +13,7 @@ type Internals = {
   hitDrop(c: unknown, b: Ball): void;
   enterHole(b: Ball, speed: number): void;
   drain(b: Ball): void;
+  rampMade(id: 'rampL' | 'rampR', b: Ball): void;
 };
 const I = (g: Game) => g as unknown as Internals;
 
@@ -309,6 +310,69 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
     g.superJackpotLit = true;
     sinkHole(g);
     expect(added).toBe(1);
+  });
+
+  it('the lit ramp scores a growing value and lights the other ramp', () => {
+    const g = new Game({ mode: 'classic', seed: 14 });
+    const lit: number[] = [];
+    g.on((e) => e.type === 'score' && e.label?.startsWith('LIT ') && lit.push(e.amount));
+    g.start();
+    launch(g);
+    const ball = g.world.balls[0];
+    expect(g.litRamp).toBe('rampL');
+    I(g).rampMade('rampL', ball);
+    expect(lit).toEqual([SCORE.litRampStart * g.playfieldMult]);
+    expect(g.litRamp).toBe('rampR');
+    expect(g.litRampValue).toBe(SCORE.litRampStart + SCORE.litRampStep);
+    // the unlit ramp scores only the normal ramp points
+    I(g).rampMade('rampL', ball);
+    expect(lit.length).toBe(1);
+    expect(g.litRamp).toBe('rampR');
+    I(g).rampMade('rampR', ball);
+    expect(lit[1]).toBe((SCORE.litRampStart + SCORE.litRampStep) * g.playfieldMult);
+    expect(g.litRamp).toBe('rampL');
+    expect(g.gs.litRamps).toBe(2);
+  });
+
+  it('every third lit ramp lights both ramps for a while; the value resets each ball', () => {
+    const g = new Game({ mode: 'classic', seed: 15 });
+    g.start();
+    launch(g);
+    const ball = g.world.balls[0];
+    I(g).rampMade('rampL', ball);
+    I(g).rampMade('rampR', ball);
+    expect(g.bothRampsTime).toBe(0);
+    I(g).rampMade('rampL', ball);
+    expect(g.bothRampsTime).toBeGreaterThan(0);
+    expect(g.isRampLit('rampL')).toBe(true);
+    expect(g.isRampLit('rampR')).toBe(true);
+    run(g, 16);
+    expect(g.bothRampsTime).toBe(0);
+    expect(g.isRampLit('rampL')).not.toBe(g.isRampLit('rampR'));
+    // capped at the maximum
+    for (let i = 0; i < 20; i++) I(g).rampMade(g.litRamp, ball);
+    expect(g.litRampValue).toBe(SCORE.litRampMax);
+    // a new ball starts the value again
+    g.ballSaveTime = 0;
+    g.ballSaveGrace = 0;
+    for (const b of g.world.balls.filter((x) => x.active && !x.captured)) I(g).drain(b);
+    run(g, 6);
+    expect(g.litRampValue).toBe(SCORE.litRampStart);
+  });
+
+  it('lit ramps pause during multiball, where the ramps score jackpots', () => {
+    const g = new Game({ mode: 'classic', seed: 16 });
+    let litShots = 0;
+    g.on((e) => e.type === 'score' && e.label?.startsWith('LIT ') && litShots++);
+    g.start();
+    launch(g);
+    g.missionReady = false;
+    g.missionCooldown = 999;
+    g.startMultiball(3, 'MULTIBALL');
+    expect(g.isRampLit('rampL')).toBe(false);
+    I(g).rampMade('rampL', g.world.balls[0]);
+    expect(litShots).toBe(0);
+    expect(g.gs.jackpots).toBe(1);
   });
 
   it('ball save relaunches a drained ball without costing a ball', () => {

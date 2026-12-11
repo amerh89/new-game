@@ -73,6 +73,9 @@ export const SCORE = {
   hurryStart: 500_000,
   hurryMin: 100_000,
   frenzyPerBumper: 25_000,
+  litRampStart: 100_000,
+  litRampStep: 100_000,
+  litRampMax: 1_000_000,
   frenzyPerSling: 10_000,
 };
 
@@ -80,6 +83,8 @@ export const SCORE = {
 const FRENZY_BANKS = 2;
 /** bumper and slingshot scoring during the frenzy multiball */
 const FRENZY_MULT = 5;
+/** seconds both ramps stay lit after every 3rd lit-ramp shot */
+const BOTH_RAMPS_TIME = 15;
 
 /** bumper hits per bumper level */
 const BUMPER_LEVEL_HITS = 12;
@@ -140,6 +145,14 @@ export class Game {
   hurry = 0;
   hurryTime = 0;
   rampsForLock = 0;
+  /** the ramp that is lit right now; shooting it scores the lit-ramp value and lights the other one */
+  litRamp: 'rampL' | 'rampR' = 'rampL';
+  /** what the lit ramp is worth; grows with every lit-ramp shot, back to the start each ball */
+  litRampValue = SCORE.litRampStart;
+  /** lit-ramp shots this ball in a row; every 3rd lights both ramps for a short bonus window */
+  litRampChain = 0;
+  /** seconds left when both ramps are lit */
+  bothRampsTime = 0;
   jackpotValue = 1_000_000;
   show: { kind: ShowKind; color: string; t: number; duration: number } | null = null;
   /** seconds since the last light show; the table plays a quiet one of its own every few seconds */
@@ -207,7 +220,7 @@ export class Game {
   // stats for this game
   gs = {
     bumpers: 0, slings: 0, ramps: 0, orbits: 0, spins: 0, drops: 0, dropBanks: 0, standups: 0,
-    blackHoles: 0, missions: 0, missionsFailed: 0, multiballs: 0, jackpots: 0, superJackpots: 0,
+    blackHoles: 0, missions: 0, missionsFailed: 0, multiballs: 0, jackpots: 0, superJackpots: 0, litRamps: 0,
     extraBalls: 0, ballSaves: 0, tilts: 0, skillShots: 0, nudges: 0, balls: 0, longestBall: 0,
     missionIds: [] as string[],
   };
@@ -301,6 +314,9 @@ export class Game {
     this.bonusCounts = { ramps: 0, orbits: 0, targets: 0, bumpers: 0, missions: 0, spins: 0 };
     this.lanes = [false, false, false];
     this.combo = 0;
+    this.litRampValue = SCORE.litRampStart;
+    this.litRampChain = 0;
+    this.bothRampsTime = 0;
     this.ballInPlay = false;
     this.ballSaveTime = 0;
     this.skillLane = Math.floor(this.random() * 3);
@@ -659,7 +675,11 @@ export class Game {
     if (id === 'rampLEnter' || id === 'rampREnter') {
       const r = RAMPS.find((r) => id.startsWith(r.id))!;
       b.layer = e.dir > 0 ? r.layer : 0;
-      if (e.dir > 0) this.emit({ type: 'sfx', name: 'rampEnter', x: b.x / 27 - 1 });
+      if (e.dir > 0) {
+        this.emit({ type: 'sfx', name: 'rampEnter', x: b.x / 27 - 1 });
+        const rid = r.id as 'rampL' | 'rampR';
+        this.rampFlash[rid] = Math.max(this.rampFlash[rid], 0.6);
+      }
       return;
     }
     if (id === 'rampLExit' || id === 'rampRExit') {
@@ -792,6 +812,8 @@ export class Game {
         this.superJackpotLit = true;
         this.emit({ type: 'message', text: 'SUPER JACKPOT LIT', sub: `SHOOT THE ${TEXT.hole}`, time: 2.5, color: '#ffcf3a' });
       }
+    } else if (!this.multiball && this.isRampLit(id)) {
+      this.litRampShot(id, b, name, color);
     } else {
       this.emit({ type: 'message', text: name, sub: `${this.gs.ramps} RAMP${this.gs.ramps === 1 ? '' : 'S'}`, time: 1.2, color });
     }
@@ -799,6 +821,31 @@ export class Game {
     if (!this.multiball && !this.lockLit && ++this.rampsForLock >= 2) this.lightLock();
     this.lightShow('sweepUp', color, 0.8);
     this.missionEvent(id);
+  }
+
+  /** a ramp is lit when it is the lit ramp, or while both ramps are lit */
+  isRampLit(id: 'rampL' | 'rampR') {
+    return !this.multiball && (this.litRamp === id || this.bothRampsTime > 0);
+  }
+
+  private litRampShot(id: 'rampL' | 'rampR', b: Ball, name: string, color: string) {
+    const got = this.addScore(this.litRampValue, b.x, b.y, `LIT ${name}`);
+    this.gs.litRamps++;
+    this.litRampValue = Math.min(SCORE.litRampMax, this.litRampValue + SCORE.litRampStep);
+    const other: 'rampL' | 'rampR' = id === 'rampL' ? 'rampR' : 'rampL';
+    const otherName = other === 'rampL' ? RAMPS[0].name : RAMPS[1].name;
+    this.litRamp = other;
+    this.rampFlash[id] = 1.6;
+    this.emit({ type: 'sfx', name: 'laneComplete' });
+    this.lightShow('sweepUp', color, 1.1);
+    if (this.bothRampsTime <= 0 && ++this.litRampChain % 3 === 0) {
+      this.bothRampsTime = BOTH_RAMPS_TIME;
+      this.emit({ type: 'message', text: 'BOTH RAMPS LIT', sub: `${BOTH_RAMPS_TIME} SECONDS · ${this.litRampValue.toLocaleString('en-US')} EACH`, time: 2.4, color: '#ffcf3a', priority: 2 });
+      this.emit({ type: 'voice', text: 'Both ramps lit!' });
+      this.lightShow('chase', '#ffcf3a', 1.4);
+    } else {
+      this.emit({ type: 'message', text: `LIT ${name}`, sub: `${got.toLocaleString('en-US')} · NOW SHOOT ${otherName}`, time: 1.8, color, priority: 1 });
+    }
   }
 
   private lightLock() {
@@ -1410,6 +1457,9 @@ export class Game {
     const dec = Math.exp(-dt * 5);
     this.bumperFlash = this.bumperFlash.map((v) => v * dec);
     this.slingFlash = this.slingFlash.map((v) => v * dec);
+    if (this.bothRampsTime > 0 && !this.tilted) {
+      this.bothRampsTime = Math.max(0, this.bothRampsTime - dt);
+    }
     this.rampFlash.rampL *= dec;
     this.rampFlash.rampR *= dec;
     for (const k in this.targetFlash) this.targetFlash[k] *= dec;
@@ -1468,8 +1518,10 @@ export class Game {
     }
     const wantL = this.jackpotsLit.rampL || missionKinds.has('ramp') || missionKinds.has('rampL');
     const wantR = this.jackpotsLit.rampR || missionKinds.has('ramp') || missionKinds.has('rampR');
-    L.arrowRampL = wantL ? fast : Math.max(0.12, this.rampFlash.rampL);
-    L.arrowRampR = wantR ? fast : Math.max(0.12, this.rampFlash.rampR);
+    const litL = this.isRampLit('rampL');
+    const litR = this.isRampLit('rampR');
+    L.arrowRampL = wantL ? fast : litL ? Math.max(slow, this.rampFlash.rampL) : Math.max(0.12, this.rampFlash.rampL);
+    L.arrowRampR = wantR ? fast : litR ? Math.max(slow, this.rampFlash.rampR) : Math.max(0.12, this.rampFlash.rampR);
     L.arrowOrbit = missionKinds.has('orbit') ? fast : 0.12;
     const holeLit = (this.missionReady && !this.mission) || missionKinds.has('blackHole') || this.lockLit || this.extraBallLit || this.superJackpotLit || this.hurry > 0 || this.frenzyPot > 0;
     L.arrowHole = this.hurry > 0 ? fast : holeLit ? blink : 0.1;
@@ -1477,8 +1529,8 @@ export class Game {
     const chase = (id: string, lit: boolean) => {
       for (let k = 1; k <= 2; k++) L[`${id}_${k}`] = lit ? ((Math.floor(time * 9) % 3) === 3 - k ? 1 : 0.15) : 0.08;
     };
-    chase('arrowRampL', wantL || this.lockLit);
-    chase('arrowRampR', wantR || this.lockLit);
+    chase('arrowRampL', wantL || litL || this.lockLit);
+    chase('arrowRampR', wantR || litR || this.lockLit);
     chase('arrowOrbit', missionKinds.has('orbit') || missionKinds.has('spinner'));
     for (let i = 0; i < 2; i++) {
       L[`missionTL${i}`] = this.mission ? (missionKinds.has('target') ? blink : 0.1) : this.missionReady ? (Math.floor(time * 4) % 2 === i ? 1 : 0.25) : 0.1;
