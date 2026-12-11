@@ -158,7 +158,7 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
       run(g, 0.1);
     }
     expect(g.rank).toBe(RANKS.length - 1);
-    expect(RANKS[g.rank]).toBe(table === 'abyss' ? 'Trench Master' : 'Fleet Admiral');
+    expect(RANKS[g.rank]).toBe({ galactic: 'Fleet Admiral', abyss: 'Trench Master', neon: 'Neon Legend' }[table]);
     expect(g.missionLoop).toBe(1);
     expect(g.summary().campaignComplete).toBe(true);
   });
@@ -273,11 +273,16 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
     expect(collected).toBeGreaterThanOrEqual(SCORE.frenzyPerBumper * 5 * 2 * g.playfieldMult);
     expect(g.gs.jackpots).toBe(jackpots + 1);
     expect(messages).toContain('FRENZY JACKPOT');
-    // ends like any multiball, with the total shown
+    // ends like any multiball, with the total shown. Nobody is flipping here, so a
+    // ball may drain while the hole ejects: keep ball save on and wait until both
+    // balls are back in play before draining one for real.
+    g.ballSaveTime = 999;
     run(g, 3);
+    const inPlay = () => g.world.balls.filter((b) => b.active && !b.captured);
+    for (let i = 0; i < 40 && (g.autoLaunchQueue > 0 || inPlay().length < 2); i++) run(g, 0.25);
     g.ballSaveTime = 0;
     g.ballSaveGrace = 0;
-    const live = g.world.balls.filter((b) => b.active && !b.captured);
+    const live = inPlay();
     expect(live.length).toBe(2);
     I(g).drain(live[0]);
     expect(g.multiball).toBe(false);
