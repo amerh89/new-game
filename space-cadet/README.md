@@ -59,6 +59,7 @@ Touch input is tracked per finger, so both flippers work at the same time. Every
 - **Multiball:** make both ramps to light lock, then lock two balls in the Black Hole for a 3-ball multiball. Ramps score jackpots, and the Black Hole then scores a super jackpot. The first super jackpot of each multiball also **adds a ball** (up to 4 on the table).
 - **Meteor Storm** (Feeding Frenzy on Midnight Trench): clear the drop-target bank twice for a 2-ball multiball. Bumpers and slingshots score 5×, and every hit grows a pot that you collect by shooting the Black Hole (the Trench).
 - When any multiball ends, the screen shows how many points it made.
+- **Lit ramps:** one ramp is always lit, with its lights chasing and pulsing. Shooting the lit ramp scores 100,000, then 200,000 and so on up to 1,000,000, and lights the other ramp. Every third lit-ramp shot lights both ramps for 15 seconds. The value goes back to 100,000 on each new ball. The ramp lights also flash as the ball climbs.
 - **Tilt:** nudging fills a tilt meter. After two warnings the table tilts: flippers go dead and the end-of-ball bonus is lost.
 
 ## Second table: Midnight Trench
@@ -179,7 +180,7 @@ scripts/                headless physics tools (e.g. npx tsx scripts/sim.ts shot
 
 ## Quality assurance
 
-`npm test` runs 58 tests. The physics and rules tests run once on each table. They check:
+`npm test` runs 64 tests. The physics and rules tests run once on each table. They check:
 
 - **No tunnelling.** 60 random games with random flipper play, plus balls fired at top speed in 24 directions from 8 starting points. The ball never crosses a wall and never leaves the table.
 - **Flippers.** A flipper swinging at full speed never lets a ball through. Flipper shots reach the upper playfield.

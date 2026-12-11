@@ -3,7 +3,7 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import type { Game, GameEvent } from '@/game/game';
 import { MISSIONS, RANKS } from '@/game/missions';
-import { TEXT } from '@/table/layout';
+import { RAMPS, TEXT } from '@/table/layout';
 import { RankBadge } from './rank-badge';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -168,6 +168,8 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
         else if (g.hurry > 0) status = `HURRY-UP ${fmt(g.hurry)} · ${TEXT.hole}`;
         else if (g.multiball) status = `MULTIBALL · ${g.ballsInPlay + g.autoLaunchQueue} BALLS${g.superJackpotLit ? ` · SUPER JACKPOT AT THE ${TEXT.hole}` : ''}`;
         else if (g.combo >= 2) status = `COMBO x${g.combo}`;
+        else if (g.bothRampsTime > 0) status = `BOTH RAMPS LIT ${Math.ceil(g.bothRampsTime)}s · ${fmt(g.litRampValue)}`;
+        else if (g.ballInPlay) status = `LIT RAMP: ${g.litRamp === 'rampL' ? RAMPS[0].name : RAMPS[1].name} · ${fmt(g.litRampValue)}`;
         set('status', statusRef.current, status);
         tiltRef.current?.classList.toggle('show', g.tiltMeter > 0.15 || g.tiltWarnings > 0);
         if (tiltFill.current) tiltFill.current.style.width = `${Math.min(100, g.tiltMeter * 100)}%`;
