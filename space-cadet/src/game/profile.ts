@@ -15,6 +15,8 @@ export interface Settings {
   slowmo: boolean;
   showFps: boolean;
   haptics: boolean;
+  /** Screen shake on hits. */
+  shake: boolean;
   ballSkin: string;
   theme: string;
   /** Which table is loaded ('galactic' or 'abyss'). */
@@ -93,6 +95,7 @@ export function defaultSettings(): Settings {
     slowmo: true,
     showFps: false,
     haptics: true,
+    shake: true,
     ballSkin: 'chrome',
     theme: 'nebula',
     table: 'galactic',

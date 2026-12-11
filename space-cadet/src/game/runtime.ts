@@ -121,6 +121,7 @@ export class GameRuntime {
 
   setView(view: TableView | null) {
     this.view = view;
+    if (view) view.shakeEnabled = this.profile.settings.shake;
   }
 
   /** Step dynamic resolution. drei's PerformanceMonitor calls this about every 2 seconds. */
@@ -468,6 +469,7 @@ export class GameRuntime {
     const s = this.profile.settings;
     this.audio.setVolumes(s.musicVol, s.sfxVol, s.voiceVol, s.voice);
     const view = this.view;
+    if (view) view.shakeEnabled = s.shake;
     if (view && (!changed || changed === 'quality')) {
       view.dynamicScale = 1;
       view.applyQuality(s.quality);
