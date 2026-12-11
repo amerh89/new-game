@@ -102,11 +102,26 @@ export function drawNeonPlayfield(theme: Theme, res: number): HTMLCanvasElement 
       const y0 = blockRows[j] + 0.9, y1 = blockRows[j + 1] - 0.9;
       g.fillStyle = `rgba(${18 + R() * 14},${10 + R() * 10},${36 + R() * 20},0.55)`;
       g.fillRect(X(x0), Y(y1), (x1 - x0) * S, (y1 - y0) * S);
-      // rooftop details: vents and lit windows
-      for (let k = 0; k < 3; k++) {
-        const wx = x0 + R() * (x1 - x0 - 1.4), wy = y0 + R() * (y1 - y0 - 1.0);
-        g.fillStyle = hexToRgba([CYAN, PINK, YELLOW, PURPLE][Math.floor(R() * 4)], 0.1 + R() * 0.12);
-        g.fillRect(X(wx), Y(wy + 0.8), 1.4 * S, 0.8 * S);
+      // rooftop details: some roofs carry a lit LED billboard (a dot grid),
+      // the rest show a few glowing windows
+      if (R() < 0.45) {
+        const col = [CYAN, PINK, YELLOW, PURPLE, GREEN][Math.floor(R() * 5)];
+        const pad = 0.8;
+        for (let dx = x0 + pad; dx < x1 - pad; dx += 0.9) {
+          for (let dy = y0 + pad; dy < y1 - pad; dy += 0.9) {
+            if (R() < 0.35) continue;
+            g.fillStyle = hexToRgba(col, 0.25 + R() * 0.4);
+            g.beginPath();
+            g.arc(X(dx), Y(dy), 0.22 * S, 0, Math.PI * 2);
+            g.fill();
+          }
+        }
+      } else {
+        for (let k = 0; k < 4; k++) {
+          const wx = x0 + R() * (x1 - x0 - 1.4), wy = y0 + R() * (y1 - y0 - 1.0);
+          g.fillStyle = hexToRgba([CYAN, PINK, YELLOW, PURPLE][Math.floor(R() * 4)], 0.25 + R() * 0.25);
+          g.fillRect(X(wx), Y(wy + 0.8), 1.4 * S, 0.8 * S);
+        }
       }
     }
   }
@@ -115,7 +130,7 @@ export function drawNeonPlayfield(theme: Theme, res: number): HTMLCanvasElement 
   for (const x of blockCols) {
     const gr = g.createLinearGradient(X(x - 1.6), 0, X(x + 1.6), 0);
     gr.addColorStop(0, 'rgba(0,0,0,0)');
-    gr.addColorStop(0.5, hexToRgba(PURPLE, 0.1));
+    gr.addColorStop(0.5, hexToRgba(PURPLE, 0.32));
     gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr;
     g.fillRect(X(x - 1.6), 0, 3.2 * S, H);
@@ -123,17 +138,27 @@ export function drawNeonPlayfield(theme: Theme, res: number): HTMLCanvasElement 
   for (const y of blockRows) {
     const gr = g.createLinearGradient(0, Y(y + 1.6), 0, Y(y - 1.6));
     gr.addColorStop(0, 'rgba(0,0,0,0)');
-    gr.addColorStop(0.5, hexToRgba(CYAN, 0.07));
+    gr.addColorStop(0.5, hexToRgba(CYAN, 0.24));
     gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr;
     g.fillRect(0, Y(y + 1.6), W, 3.2 * S);
+  }
+  // a thin bright line down the middle of every street
+  g.lineWidth = 0.14 * S;
+  for (const x of blockCols) {
+    g.strokeStyle = hexToRgba(PURPLE, 0.55);
+    g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), H); g.stroke();
+  }
+  for (const y of blockRows) {
+    g.strokeStyle = hexToRgba(CYAN, 0.45);
+    g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); g.stroke();
   }
   // big coloured haze, like signs reflecting off the clouds
   const haze = [PINK, CYAN, PURPLE, theme.accent, theme.primary];
   for (let i = 0; i < 22; i++) {
     const x = R() * W, y = R() * H, r = (0.1 + R() * 0.25) * W;
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, hexToRgba(haze[i % haze.length], 0.04 + R() * 0.05));
+    gr.addColorStop(0, hexToRgba(haze[i % haze.length], 0.08 + R() * 0.08));
     gr.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = gr;
     g.fillRect(x - r, y - r, r * 2, r * 2);
@@ -469,5 +494,90 @@ export function drawStreetPulse(): HTMLCanvasElement {
   along.addColorStop(1, 'rgb(70,70,70)');
   g.fillStyle = along;
   g.fillRect(0, 0, 256, 16);
+  return c;
+}
+
+/**
+ * Soft round glow, bright in the middle and fading smoothly to nothing:
+ * laid on the floor under bumpers, the vault, slingshots and flippers so the
+ * neon looks like it lights the table around it.
+ */
+export function drawSoftGlow(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  // roughly a gaussian falloff
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    const v = Math.round(255 * Math.exp(-t * t * 4.2) * (1 - t));
+    gr.addColorStop(t, `rgb(${v},${v},${v})`);
+  }
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 128, 128);
+  return c;
+}
+
+/**
+ * Light spilling across the floor beside a neon tube: brightest under the tube
+ * (the middle of the strip) and fading out on both sides.
+ */
+export function drawSpill(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  const gr = g.createLinearGradient(0, 0, 0, 64);
+  for (let i = 0; i <= 10; i++) {
+    const t = i / 10;
+    const d = Math.abs(t - 0.5) * 2;
+    const v = Math.round(255 * Math.exp(-d * d * 3.5) * (1 - d));
+    gr.addColorStop(t, `rgb(${v},${v},${v})`);
+  }
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 4, 64);
+  return c;
+}
+
+/**
+ * An LED panel tile: a grid of small round LEDs. Laid on the floor's dark
+ * corners and tinted, it reads as a lit dot-matrix sign.
+ */
+export function drawLedGrid(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 32;
+  const g = c.getContext('2d')!;
+  g.fillStyle = 'rgb(10,10,10)';
+  g.fillRect(0, 0, 32, 32);
+  for (const [x, y] of [[8, 8], [24, 8], [8, 24], [24, 24]]) {
+    const gr = g.createRadialGradient(x, y, 0, x, y, 7);
+    gr.addColorStop(0, 'rgb(255,255,255)');
+    gr.addColorStop(0.45, 'rgb(200,200,200)');
+    gr.addColorStop(1, 'rgb(10,10,10)');
+    g.fillStyle = gr;
+    g.fillRect(x - 8, y - 8, 16, 16);
+  }
+  return c;
+}
+
+/**
+ * A wave that sweeps across an LED panel: a soft bright band on a dim ground,
+ * used as a second, scrolling layer so the panel's lights ripple.
+ */
+export function drawLedWave(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 4;
+  const g = c.getContext('2d')!;
+  const gr = g.createLinearGradient(0, 0, 128, 0);
+  gr.addColorStop(0, 'rgb(60,60,60)');
+  gr.addColorStop(0.35, 'rgb(90,90,90)');
+  gr.addColorStop(0.5, 'rgb(255,255,255)');
+  gr.addColorStop(0.65, 'rgb(90,90,90)');
+  gr.addColorStop(1, 'rgb(60,60,60)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 128, 4);
   return c;
 }
