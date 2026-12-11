@@ -20,7 +20,7 @@ const CAMERA = { fov: 32, near: 1, far: 1200, position: [0, 80, 90] as [number, 
 function onCreated({ gl }: { gl: THREE.WebGLRenderer }) {
   gl.outputColorSpace = THREE.SRGBColorSpace;
   gl.toneMapping = THREE.ACESFilmicToneMapping;
-  gl.toneMappingExposure = 1.18;
+  gl.toneMappingExposure = 1.4;
   gl.shadowMap.type = THREE.PCFShadowMap;
   gl.domElement.setAttribute('aria-label', 'Pinball table');
   gl.domElement.classList.add('game-canvas');
