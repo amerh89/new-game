@@ -164,8 +164,9 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
         let status = '';
         if (g.tilted) status = 'TILT';
         else if (g.ballSaveTime > 0 && g.ballInPlay) status = `BALL SAVE ${Math.ceil(g.ballSaveTime)}`;
+        else if (g.multiballKind === 'frenzy') status = `${TEXT.frenzy} · ${g.ballsInPlay + g.autoLaunchQueue} BALLS · POT ${fmt(g.frenzyPot)}`;
         else if (g.hurry > 0) status = `HURRY-UP ${fmt(g.hurry)} · ${TEXT.hole}`;
-        else if (g.multiball) status = `MULTIBALL · ${g.ballsInPlay + g.autoLaunchQueue} BALLS`;
+        else if (g.multiball) status = `MULTIBALL · ${g.ballsInPlay + g.autoLaunchQueue} BALLS${g.superJackpotLit ? ` · SUPER JACKPOT AT THE ${TEXT.hole}` : ''}`;
         else if (g.combo >= 2) status = `COMBO x${g.combo}`;
         set('status', statusRef.current, status);
         tiltRef.current?.classList.toggle('show', g.tiltMeter > 0.15 || g.tiltWarnings > 0);

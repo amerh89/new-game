@@ -33,6 +33,10 @@ export interface TableText {
   voiceGravity: string;
   voiceMissionDone: string;
   voiceGameOverTop: string;
+  /** the 2-ball multiball started by clearing the drop-target bank twice */
+  frenzy: string;
+  frenzySub: string;
+  voiceFrenzy: string;
 }
 
 export interface MissionText {
@@ -113,6 +117,9 @@ const GALACTIC: TableSpec = {
     voiceGravity: 'Warning. Gravity increasing.',
     voiceMissionDone: 'Mission complete. Outstanding work, admiral.',
     voiceGameOverTop: 'Game over, Fleet Admiral. The galaxy salutes you.',
+    frenzy: 'METEOR STORM',
+    frenzySub: 'BUMPERS 5X · SHOOT THE BLACK HOLE FOR THE POT',
+    voiceFrenzy: 'Meteor storm! Light up those bumpers.',
   },
   palette: { primary: '#29e3ff', secondary: '#7a5cff', accent: '#ff3df2', ambient: '#0b1638' },
   ramps: {
@@ -187,6 +194,9 @@ const ABYSS: TableSpec = {
     voiceGravity: 'Warning. Pressure increasing.',
     voiceMissionDone: 'Dive complete. Outstanding work, captain.',
     voiceGameOverTop: 'Game over, Trench Master. The ocean salutes you.',
+    frenzy: 'FEEDING FRENZY',
+    frenzySub: 'JELLYFISH 5X · SHOOT THE TRENCH FOR THE POT',
+    voiceFrenzy: 'Feeding frenzy! Stir up the jellyfish.',
   },
   palette: { primary: '#2ef2d0', secondary: '#2b7bff', accent: '#ff6f91', ambient: '#03182a' },
   ramps: {

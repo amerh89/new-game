@@ -4,6 +4,7 @@ import { Autopilot } from '../src/game/autopilot';
 import { MISSIONS, RANKS, type GoalKind } from '../src/game/missions';
 import { BLACK_HOLE, BUMPERS, PLUNGER, selectTable } from '../src/table/layout';
 import { TABLE_IDS } from '../src/table/tables';
+import { TEXT } from '../src/table/layout';
 import type { Ball } from '../src/physics/world';
 
 type Internals = {
@@ -235,6 +236,79 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
     expect(g.multiball).toBe(false);
     expect(g.ballsInPlay).toBe(1);
     expect(g.ballsLeft).toBe(3);
+  });
+
+  it('clearing the drop targets twice starts a 2-ball frenzy: bumpers score 5x and the hole collects the pot', () => {
+    const g = new Game({ mode: 'classic', seed: 12 });
+    const messages: string[] = [];
+    g.on((e) => e.type === 'message' && messages.push(e.text));
+    g.start();
+    launch(g);
+    g.missionReady = false;
+    g.missionCooldown = 999;
+    const ball = g.world.balls[0];
+    for (const c of g.t.drops) I(g).hitDrop(c, ball);
+    expect(g.multiball).toBe(false);
+    expect(g.frenzyBanks).toBe(1);
+    g.drops = [false, false, false];
+    for (const c of g.t.drops) I(g).hitDrop(c, ball);
+    expect(g.multiball).toBe(true);
+    expect(g.multiballKind).toBe('frenzy');
+    expect(g.ballsInPlay + g.autoLaunchQueue).toBe(2);
+    expect(g.jackpotsLit).toEqual({ rampL: false, rampR: false });
+    expect(messages).toContain(TEXT.frenzy);
+    // a bumper hit scores 5x (and 2x for multiball) and grows the pot
+    const hitBumper = () => I(g).onHit({ collider: g.t.bumpers[0], ball, nx: 0, ny: -1, speed: 50, kicked: false } as never);
+    const before = g.score;
+    hitBumper();
+    expect(g.score - before).toBe(SCORE.bumper * 5 * 2 * g.playfieldMult);
+    for (let i = 0; i < 4; i++) hitBumper();
+    expect(g.frenzyPot).toBe(SCORE.frenzyPerBumper * 5);
+    const jackpots = g.gs.jackpots;
+    let collected = 0;
+    g.on((e) => e.type === 'score' && e.label === 'FRENZY JACKPOT' && (collected = e.amount));
+    sinkHole(g);
+    // the other ball keeps hitting things, so the pot is at least what was built here
+    expect(collected).toBeGreaterThanOrEqual(SCORE.frenzyPerBumper * 5 * 2 * g.playfieldMult);
+    expect(g.gs.jackpots).toBe(jackpots + 1);
+    expect(messages).toContain('FRENZY JACKPOT');
+    // ends like any multiball, with the total shown
+    run(g, 3);
+    g.ballSaveTime = 0;
+    g.ballSaveGrace = 0;
+    const live = g.world.balls.filter((b) => b.active && !b.captured);
+    expect(live.length).toBe(2);
+    I(g).drain(live[0]);
+    expect(g.multiball).toBe(false);
+    expect(g.multiballKind).toBeNull();
+    expect(messages).toContain(`${TEXT.frenzy} TOTAL`);
+    // bumpers are back to normal scoring
+    const after = g.score;
+    hitBumper();
+    expect(g.score - after).toBe(SCORE.bumper * (1 + g.bumperLevel) * g.playfieldMult);
+  });
+
+  it('the super jackpot adds one more ball, once per multiball', () => {
+    const g = new Game({ mode: 'classic', seed: 13 });
+    let added = 0;
+    g.on((e) => e.type === 'message' && e.text === 'ADD-A-BALL' && added++);
+    g.start();
+    launch(g);
+    g.missionReady = false;
+    g.missionCooldown = 999;
+    g.startMultiball(3, 'MULTIBALL');
+    g.ballSaveTime = 60;
+    run(g, 4);
+    expect(g.ballsInPlay + g.autoLaunchQueue).toBe(3);
+    g.superJackpotLit = true;
+    sinkHole(g);
+    expect(g.addABallUsed).toBe(true);
+    g.ballSaveTime = 60;
+    run(g, 3);
+    expect(g.ballsInPlay + g.autoLaunchQueue).toBe(4);
+    g.superJackpotLit = true;
+    sinkHole(g);
+    expect(added).toBe(1);
   });
 
   it('ball save relaunches a drained ball without costing a ball', () => {
