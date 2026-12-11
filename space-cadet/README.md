@@ -84,6 +84,10 @@ Tables are defined in `src/table/tables.ts`; `selectTable()` in `src/table/layou
 - Every wall on the playfield (cabinet, rails, lane dividers, slingshot rubbers) carries a 3D neon tube with light running along it.
 - The inside glows too: neon street lines cross the floor with pulses of light running along them, LED strips run up the lanes, neon rings circle the vault, the bumpers and every target, and each bumper has a neon tube around its foot.
 - The flippers are neon: a glowing cyan edge and pink stripe that flare brighter each time you flip.
+- Real glow: on medium quality and up, a strong bloom gives every tube, LED, ramp rail and flipper a soft halo of light.
+- The neon lights the floor: a coloured band of light spills beside every tube, and soft pools of light sit under the bumpers, the vault, the slingshots and the flippers. The bumper and slingshot pools flare when hit.
+- The ramps are outlined in glowing neon tube instead of steel rails, pulsing on the lit ramp and flashing on a shot.
+- The floor art has lit streets and LED billboard rooftops, so no part of the table is plain black.
 - All of it runs faster and brighter in multiball and flickers on a tilt.
 - Ranks run from **Rookie** to **Neon Legend**, and the nine missions become jobs (Power Up, Signal Check, Billboard Blitz, Vault Heist, Midnight Run and so on).
 - The rules, lit ramps, multiball and hit effects are the same as on the other tables.
