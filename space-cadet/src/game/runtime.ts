@@ -2,10 +2,12 @@ import { Game, type GameEvent } from './game';
 import { Autopilot } from './autopilot';
 import {
   loadProfile, saveProfile, resetProfile, defaultProfile, evaluateProgress, addLeaderboard, qualifiesForLeaderboard,
-  dailyChallenge, dailyGoalProgress, isTouchDevice, BALL_SKINS, THEMES,
+  dailyChallenge, dailyGoalProgress, isTouchDevice, BALL_SKINS, activeTheme,
   type Profile, type Mode, type GameSummary, type Quality, type CameraMode,
 } from './profile';
 import { AudioEngine } from '../audio/audio';
+import { selectTable } from '../table/layout';
+import { isTableId, type TableId } from '../table/tables';
 import { Input } from '../input/input';
 import type { TableView } from '../render/view';
 import type { HudHandle } from '../components/hud';
@@ -90,6 +92,8 @@ export class GameRuntime {
     const s = this.profile.settings;
     if (!this.profile.unlockedSkins.includes(s.ballSkin)) s.ballSkin = 'chrome';
     if (!this.profile.unlockedThemes.includes(s.theme)) s.theme = 'nebula';
+    if (!isTableId(s.table)) s.table = 'galactic';
+    selectTable(s.table as TableId);
     this.touch = isTouchDevice();
     this.snapshot = {
       rev: 0,
@@ -439,8 +443,22 @@ export class GameRuntime {
     this.commit({ dynamicScale: this.view?.dynamicScale ?? this.snapshot.dynamicScale });
   };
 
+  /** Swap to another table from the title screen: new layout, art and rules wording. */
+  setTable = (id: TableId) => {
+    if (this.state !== 'menu' || this.profile.settings.table === id) return;
+    this.profile.settings.table = id;
+    saveProfile(this.profile);
+    selectTable(id);
+    this.view?.setTable(activeTheme(this.profile.settings));
+    this.newDemo();
+    this.applyThemeVars();
+    this.commit({ dynamicScale: this.view?.dynamicScale ?? this.snapshot.dynamicScale });
+  };
+
   resetProgress = () => {
+    const table = this.profile.settings.table;
     this.profile = resetProfile();
+    this.profile.settings.table = table; // keep the table that is loaded
     saveProfile(this.profile, true);
     this.applySettings();
     this.commit({ screen: 'title', dynamicScale: this.view?.dynamicScale ?? 1 });
@@ -457,8 +475,7 @@ export class GameRuntime {
     }
     if (view && (!changed || changed === 'camera')) view.setCameraMode(s.camera);
     if (!changed || changed === 'theme') {
-      const t = THEMES.find((x) => x.id === s.theme) ?? THEMES[0];
-      view?.setTheme(t);
+      view?.setTheme(activeTheme(s));
       this.applyThemeVars();
     }
     if (view && (!changed || changed === 'ballSkin')) {
@@ -467,7 +484,7 @@ export class GameRuntime {
   }
 
   private applyThemeVars() {
-    const t = THEMES.find((x) => x.id === this.profile.settings.theme) ?? THEMES[0];
+    const t = activeTheme(this.profile.settings);
     const root = document.documentElement.style;
     root.setProperty('--c1', t.primary);
     root.setProperty('--c2', t.secondary);

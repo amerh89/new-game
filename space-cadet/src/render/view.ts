@@ -8,7 +8,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   walls, inserts, RAMPS, BUMPERS, SLINGS, FLIPPERS, FLIPPER_LEN, DROPS, STANDUPS, SATELLITE, MISSION_TARGETS,
-  SPINNER, GATE, ORBIT_GATE, PLUNGER, BLACK_HOLE, offsetPath, type WallDef,
+  SPINNER, GATE, ORBIT_GATE, PLUNGER, BLACK_HOLE, offsetPath, currentTable, type WallDef,
 } from '../table/layout';
 import { BALL_RADIUS, type Ball } from '../physics/world';
 import type { Game, GameEvent } from '../game/game';
@@ -736,7 +736,7 @@ export class TableView {
   private buildTargets() {
     const dropGeo = new THREE.BoxGeometry(3.0, 2.3, 0.5);
     DROPS.forEach((d) => {
-      const face = this.phys({ color: 0xff7a2f, emissive: new THREE.Color(0xff5a10), emissiveIntensity: 0.12, roughness: 0.3, clearcoat: 0.8 });
+      const face = this.phys({ color: currentTable.colors.drop, emissive: new THREE.Color(currentTable.colors.drop), emissiveIntensity: 0.12, roughness: 0.3, clearcoat: 0.8 });
       const side = this.std({ color: 0x2a2a30, roughness: 0.5 });
       const m = new THREE.Mesh(dropGeo, [side, side, side, side, face, face]);
       tp(d.cx, d.cy, 1.15, m.position);
@@ -747,7 +747,7 @@ export class TableView {
     });
     const sGeo = new THREE.BoxGeometry(0.5, 1.9, 2.6);
     STANDUPS.forEach(() => {
-      const mat = this.std({ color: 0x5affc8, emissive: new THREE.Color(0x2affb0), emissiveIntensity: 0.15, roughness: 0.3 });
+      const mat = this.std({ color: currentTable.colors.standup, emissive: new THREE.Color(currentTable.colors.standup), emissiveIntensity: 0.15, roughness: 0.3 });
       this.standupMats.push(mat);
     });
     STANDUPS.forEach((s, i) => {
@@ -766,16 +766,35 @@ export class TableView {
       this.table.add(m);
       this.missionTargets.push({ mesh: m, mat });
     });
-    this.satMat = this.std({ color: 0x8cff5a, emissive: new THREE.Color(0x6aff2a), emissiveIntensity: 0.15, roughness: 0.3 });
+    this.satMat = this.std({ color: currentTable.colors.satellite, emissive: new THREE.Color(currentTable.colors.satellite), emissiveIntensity: 0.15, roughness: 0.3 });
     const sat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.9, 3.4), this.satMat);
     tp(SATELLITE.cx, SATELLITE.cy, 1.25, sat.position);
     sat.castShadow = true;
     this.table.add(sat);
-    // little satellite dish model on top of the satellite target
-    const dish = new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2.6), this.std({ color: 0xdde4ef, metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }));
-    tp(SATELLITE.cx + 0.8, SATELLITE.cy, 2.6, dish.position);
-    dish.rotation.z = Math.PI / 2 + 0.5;
-    this.table.add(dish);
+    if (currentTable.id === 'abyss') {
+      // an open clam holding a glowing pearl on top of the pearl target
+      const shell = this.phys({ color: 0xe9d6ff, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.1, side: THREE.DoubleSide, sheen: 0.8, sheenColor: new THREE.Color(0xffc6f0) });
+      const half = new THREE.SphereGeometry(1.25, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2.2);
+      const lower = new THREE.Mesh(half, shell);
+      tp(SATELLITE.cx + 0.6, SATELLITE.cy, 2.25, lower.position);
+      lower.rotation.x = Math.PI;
+      lower.scale.set(1, 0.45, 1);
+      this.table.add(lower);
+      const upper = new THREE.Mesh(half, shell);
+      tp(SATELLITE.cx + 1.1, SATELLITE.cy, 2.55, upper.position);
+      upper.rotation.z = 0.9;
+      upper.scale.set(1, 0.45, 1);
+      this.table.add(upper);
+      const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), this.phys({ color: 0xfff6fb, roughness: 0.12, clearcoat: 1, iridescence: 1, iridescenceIOR: 1.6, emissive: new THREE.Color(0xffd8f4), emissiveIntensity: 0.35 }));
+      tp(SATELLITE.cx + 0.5, SATELLITE.cy, 2.6, pearl.position);
+      this.table.add(pearl);
+    } else {
+      // little satellite dish model on top of the satellite target
+      const dish = new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2.6), this.std({ color: 0xdde4ef, metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }));
+      tp(SATELLITE.cx + 0.8, SATELLITE.cy, 2.6, dish.position);
+      dish.rotation.z = Math.PI / 2 + 0.5;
+      this.table.add(dish);
+    }
   }
 
   private buildRamps() {
@@ -869,6 +888,9 @@ export class TableView {
       for (let i = 8; i < n - 2; i += 16) {
         if (pts[i].h < 2.5) continue;
         for (const side of [L, R]) {
+          // never stand a post inside a bumper or the saucer
+          if (BUMPERS.some((b) => Math.hypot(side[i][0] - b.x, side[i][1] - b.y) < b.r + 0.6)) continue;
+          if (Math.hypot(side[i][0] - BLACK_HOLE.x, side[i][1] - BLACK_HOLE.y) < BLACK_HOLE.r + 1) continue;
           const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, pts[i].h, 8), postMat);
           tp(side[i][0], side[i][1], pts[i].h / 2, post.position);
           post.castShadow = true;
@@ -938,7 +960,7 @@ export class TableView {
     const well = new THREE.Mesh(new THREE.CylinderGeometry(BLACK_HOLE.r + 0.35, BLACK_HOLE.r * 0.7, 3, 32, 1, true), this.std({ color: 0x0a0612, metalness: 0.8, roughness: 0.3, side: THREE.BackSide }));
     tp(x, y, -1.5, well.position);
     this.table.add(well);
-    const glowBottom = new THREE.Mesh(new THREE.CircleGeometry(BLACK_HOLE.r, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(0x7a3aff).multiplyScalar(3) }));
+    const glowBottom = new THREE.Mesh(new THREE.CircleGeometry(BLACK_HOLE.r, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.colors.holeGlow).multiplyScalar(3) }));
     glowBottom.rotation.x = -Math.PI / 2;
     tp(x, y, -2.9, glowBottom.position);
     this.table.add(glowBottom);
@@ -949,7 +971,7 @@ export class TableView {
     this.table.add(lip);
     // animated accretion disc
     this.holeMat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(0x8a4dff) }, colB: { value: new THREE.Color(this.theme.accent) } },
+      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : 0x8a4dff) }, colB: { value: new THREE.Color(this.theme.accent) } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: /* glsl */ `
         uniform float time; uniform float intensity; uniform vec3 colA; uniform vec3 colB; varying vec2 vUv;
@@ -974,7 +996,7 @@ export class TableView {
     disc.renderOrder = 5;
     this.table.add(disc);
     // vertical beam when the hole is "ready"
-    const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xb06bff).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.id === 'abyss' ? 0x5fd8ff : 0xb06bff).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     this.holeBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 10, 24, 1, true), beamMat);
     tp(x, y, 5, this.holeBeam.position);
     this.holeBeam.renderOrder = 6;
@@ -1149,6 +1171,14 @@ export class TableView {
   setTheme(theme: Theme) {
     if (theme.id === this.theme.id) return;
     this.theme = theme;
+    this.rebuildAll();
+  }
+
+  /** The table changed (layout, names, art): rebuild every visual from the new layout. */
+  setTable(theme: Theme) {
+    this.theme = theme;
+    this.rampColors = RAMPS.map((r) => new THREE.Color(r.color));
+    this.wormholeGlow = undefined;
     this.rebuildAll();
   }
 

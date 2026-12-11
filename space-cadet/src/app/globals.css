@@ -235,6 +235,9 @@ canvas.game-canvas { position: fixed; inset: 0; width: 100vw; height: 100dvh; di
 .foot { display: flex; gap: 10px; justify-content: center; margin-top: 18px; flex-wrap: wrap; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.08); font: 600 13px var(--ui); letter-spacing: 0.04em; }
 .setting .opts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.table-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.table-pick .opt { min-height: 40px; }
+.table-blurb { font-size: 11px; margin: -2px 0 4px; }
 .opt { border: 1px solid var(--line); background: transparent; color: var(--muted); padding: 7px 10px; border-radius: 8px; font: 600 11px Orbitron, sans-serif; cursor: pointer; min-height: 34px; }
 .opt.on { color: #1a0e02; border-color: #ffb45e; background: linear-gradient(180deg, #ffc46e, #ff8a1f); }
 input[type='range'] { width: 150px; accent-color: var(--amber); }

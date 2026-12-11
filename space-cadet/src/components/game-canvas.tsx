@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { Canvas, useFrame, useThree, type CanvasProps } from '@react-three/fiber';
 import { PerformanceMonitor } from '@react-three/drei';
 import * as THREE from 'three';
-import { BALL_SKINS, THEMES } from '@/game/profile';
+import { BALL_SKINS, activeTheme } from '@/game/profile';
 import type { GameRuntime } from '@/game/runtime';
 import { TableView } from '@/render/view';
 
@@ -39,7 +39,7 @@ function TableBridge({ runtime, dpr }: { runtime: GameRuntime; dpr: number }) {
   useLayoutEffect(() => {
     const view = new TableView();
     const settings = runtime.profile.settings;
-    const theme = THEMES.find((t) => t.id === settings.theme) ?? THEMES[0];
+    const theme = activeTheme(settings);
     const skin = BALL_SKINS.find((b) => b.id === settings.ballSkin) ?? BALL_SKINS[0];
     view.cameraMode = settings.camera;
     view.mount(gl, scene, camera as THREE.PerspectiveCamera);

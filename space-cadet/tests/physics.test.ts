@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest';
-import { buildTable, PLUNGER, RAMPS } from '../src/table/layout';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { buildTable, PLUNGER, RAMPS, selectTable } from '../src/table/layout';
+import { TABLE_IDS } from '../src/table/tables';
 import { BALL_RADIUS, MAX_BALL_SPEED, type Ball, type SegmentCollider } from '../src/physics/world';
 
 function rng(seed: number) {
@@ -58,7 +59,10 @@ function simulate(seed: number, seconds: number, setup: (t: ReturnType<typeof bu
   return { violations, world: w };
 }
 
-describe('physics: no tunnelling', () => {
+describe.each(TABLE_IDS)('physics on the %s table: no tunnelling', (table) => {
+  beforeAll(() => selectTable(table));
+  afterAll(() => selectTable('galactic'));
+
   it('random plunges with random flipper play never cross a wall (60 runs)', { timeout: 120_000 }, () => {
     const all: string[] = [];
     for (let seed = 1; seed <= 60; seed++) {

@@ -3,6 +3,7 @@
 import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import type { Game, GameEvent } from '@/game/game';
 import { MISSIONS, RANKS } from '@/game/missions';
+import { TEXT } from '@/table/layout';
 import { RankBadge } from './rank-badge';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
@@ -163,7 +164,7 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
         let status = '';
         if (g.tilted) status = 'TILT';
         else if (g.ballSaveTime > 0 && g.ballInPlay) status = `BALL SAVE ${Math.ceil(g.ballSaveTime)}`;
-        else if (g.hurry > 0) status = `HURRY-UP ${fmt(g.hurry)} · BLACK HOLE`;
+        else if (g.hurry > 0) status = `HURRY-UP ${fmt(g.hurry)} · ${TEXT.hole}`;
         else if (g.multiball) status = `MULTIBALL · ${g.ballsInPlay + g.autoLaunchQueue} BALLS`;
         else if (g.combo >= 2) status = `COMBO x${g.combo}`;
         set('status', statusRef.current, status);
@@ -251,8 +252,8 @@ export const Hud = forwardRef<HudHandle, { onPause: () => void }>(function Hud({
       <div id="hud" ref={hudRef} className="hidden" aria-live="polite">
         <aside className="dmd-panel" ref={leftRef}>
           <div className="dp-title">
-            <span>SPACE CADET</span>
-            <small>GALACTIC REMASTER</small>
+            <span>{TEXT.title}</span>
+            <small>{TEXT.subtitle}</small>
           </div>
           <div id="score" ref={scoreRef} className="digits dp-score">0</div>
           <div className="dp-row">

@@ -8,6 +8,8 @@ import {
 } from '@/game/profile';
 import type { GameOverInfo, ScreenId } from '@/game/runtime';
 import type { GameRuntime } from '@/game/runtime';
+import { TEXT } from '@/table/layout';
+import { TABLES, TABLE_IDS } from '@/table/tables';
 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US');
 
@@ -46,7 +48,7 @@ export function Screens({
   };
 
   let body: ReactNode = null;
-  if (screen === 'title') body = <Title profile={profile} go={go} />;
+  if (screen === 'title') body = <Title profile={profile} go={go} runtime={runtime} />;
   else if (screen === 'modes') body = <Modes profile={profile} go={go} start={(m) => act(() => runtime.startGame(m))} />;
   else if (screen === 'settings' || screen === 'settings-pause') {
     body = <Settings profile={profile} inPause={screen === 'settings-pause'} go={go} runtime={runtime} />;
@@ -107,7 +109,7 @@ export function Screens({
   );
 }
 
-function Title({ profile, go }: { profile: Profile; go: (s: ScreenId) => () => void }) {
+function Title({ profile, go, runtime }: { profile: Profile; go: (s: ScreenId) => () => void; runtime: GameRuntime }) {
   const d = dailyChallenge();
   const done = profile.daily[d.date]?.completed;
   const best = Math.max(...Object.values(profile.stats.bestScore));
@@ -115,10 +117,25 @@ function Title({ profile, go }: { profile: Profile; go: (s: ScreenId) => () => v
     <div className="screen clear">
       <div>
         <div className="title-block">
-          <div className="title">SPACE CADET</div>
-          <div className="subtitle">GALACTIC REMASTER</div>
+          <div className="title">{TEXT.title}</div>
+          <div className="subtitle">{TEXT.subtitle}</div>
         </div>
         <div className="menu">
+          <div className="table-pick" role="radiogroup" aria-label="Table">
+            {TABLE_IDS.map((id) => (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={profile.settings.table === id}
+                className={`opt ${profile.settings.table === id ? 'on' : ''}`}
+                onClick={() => runtime.setTable(id)}
+              >
+                {TABLES[id].text.title}
+              </button>
+            ))}
+          </div>
+          <div className="muted center table-blurb">{TEXT.blurb}</div>
           <button type="button" className="btn primary" onClick={go('modes')}>LAUNCH</button>
           <div className="grid2">
             <button type="button" className="btn" onClick={go('hangar')}>HANGAR</button>
@@ -483,7 +500,7 @@ function Howto({ inPause, go }: { inPause: boolean; go: (s: ScreenId) => () => v
           </div>
           <div>
             <h4>MISSIONS & RANKS</h4>
-            <p>Shoot the <b>Black Hole</b> when it glows to accept a mission. Complete its objectives before the timer runs out to earn a <b>promotion</b>.</p>
+            <p>Shoot the <b>{TEXT.hole.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase())}</b> when it glows to accept a mission. Complete its objectives before the timer runs out to earn a <b>promotion</b>.</p>
             <div className="ranklist">{RANKS.map((r) => <span key={r}>{r}</span>)}</div>
             <h4>SCORING</h4>
             <p>Roll through all three <b>NAV lanes</b> to raise the multiplier (flippers rotate lit lanes). Make <b>both ramps</b> to light <b>lock</b>; lock two balls for <b>multiball</b> and jackpots. The <b>Asteroid Field</b> arms the <b>kickback</b>. Plunge into the flashing lane for a <b>skill shot</b>.</p>

@@ -2,14 +2,16 @@
 import * as THREE from 'three';
 import {
   inserts, RAMPS, RANK_NAMES, RANK_Y, BLACK_HOLE, LANE_X, DROPS, STANDUPS, SATELLITE, MISSION_TARGETS, walls, TABLE,
+  TEXT, currentTable,
 } from '../table/layout';
+import { drawAbyssPlayfield, drawAbyssBackglassScene } from './abyss-art';
 import type { Theme } from '../game/profile';
 
 export const PF = { x0: -1, x1: 55, y0: -3, y1: 114 }; // playfield texture extents (table units)
 export const PF_W = PF.x1 - PF.x0;
 export const PF_H = PF.y1 - PF.y0;
 
-function rand(seed: number) {
+export function rand(seed: number) {
   let s = seed;
   return () => {
     s = (s * 16807) % 2147483647;
@@ -17,7 +19,7 @@ function rand(seed: number) {
   };
 }
 
-function hexToRgba(hex: string, a: number) {
+export function hexToRgba(hex: string, a: number) {
   const c = new THREE.Color(hex);
   return `rgba(${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)},${a})`;
 }
@@ -59,7 +61,75 @@ export function shapePath(g: CanvasRenderingContext2D, shape: string, s: number)
   }
 }
 
+/** Paint the playfield artwork of the selected table. */
 export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
+  return currentTable.id === 'abyss' ? drawAbyssPlayfield(theme, res) : drawGalacticPlayfield(theme, res);
+}
+
+/** Insert lenses: tinted plastic set into the wood, black bezel, white printed outline, gloss highlight. */
+export function paintInserts(g: CanvasRenderingContext2D, X: (x: number) => number, Y: (y: number) => number, S: number) {
+  for (const ins of inserts) {
+    g.save();
+    g.translate(X(ins.x), Y(ins.y));
+    g.rotate(-ins.rot);
+    shapePath(g, ins.shape, ins.size * S * 1.12);
+    g.fillStyle = 'rgba(0,0,0,0.85)';
+    g.fill();
+    shapePath(g, ins.shape, ins.size * S);
+    const ig = g.createRadialGradient(-ins.size * S * 0.3, -ins.size * S * 0.35, 0, 0, 0, ins.size * S * 1.25);
+    ig.addColorStop(0, hexToRgba(ins.color, 0.75));
+    ig.addColorStop(0.6, hexToRgba(ins.color, 0.4));
+    ig.addColorStop(1, hexToRgba(ins.color, 0.22));
+    g.fillStyle = ig;
+    g.fill();
+    g.lineWidth = S * 0.12;
+    g.strokeStyle = 'rgba(245,245,240,0.85)';
+    g.stroke();
+    // specular glint on the lens
+    g.beginPath();
+    g.ellipse(-ins.size * S * 0.3, -ins.size * S * 0.38, ins.size * S * 0.32, ins.size * S * 0.14, -0.5, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(255,255,255,0.28)';
+    g.fill();
+    g.restore();
+  }
+}
+
+/** Shadowed outline where walls meet the playfield (soft contact AO). */
+export function paintWallShadows(g: CanvasRenderingContext2D, X: (x: number) => number, Y: (y: number) => number, S: number) {
+  g.strokeStyle = 'rgba(0,0,0,0.45)';
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  for (const wd of walls) {
+    if (wd.layer !== 0) continue;
+    g.lineWidth = (wd.r * 2 + 1.0) * S;
+    g.filter = `blur(${S * 0.4}px)`;
+    g.beginPath();
+    wd.pts.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))));
+    g.stroke();
+  }
+  g.filter = 'none';
+}
+
+/** Screen-printed playfield lettering: thick black keyline, then the ink colour. */
+export function makeLettering(g: CanvasRenderingContext2D, X: (x: number) => number, Y: (y: number) => number, S: number) {
+  return (t: string, x: number, y: number, size: number, color: string, rot = 0, align: CanvasTextAlign = 'center', weight = 700, glow = true) => {
+    g.save();
+    g.translate(X(x), Y(y));
+    g.rotate(rot);
+    g.font = `${weight} ${size * S}px Orbitron, 'Segoe UI', sans-serif`;
+    g.textAlign = align;
+    g.textBaseline = 'middle';
+    g.lineJoin = 'round';
+    g.lineWidth = size * S * (glow ? 0.28 : 0.2);
+    g.strokeStyle = 'rgba(0,0,0,0.9)';
+    g.strokeText(t, 0, 0);
+    g.fillStyle = color;
+    g.fillText(t, 0, 0);
+    g.restore();
+  };
+}
+
+function drawGalacticPlayfield(theme: Theme, res: number): HTMLCanvasElement {
   const W = res;
   const H = Math.round((res * PF_H) / PF_W);
   const c = document.createElement('canvas');
@@ -508,31 +578,7 @@ export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
   strip(6.55, 31, 6.55, 24, 2.4, theme.primary);
   strip(43.45, 31, 43.45, 24, 2.4, theme.primary);
 
-  // insert lenses: tinted plastic set into the wood, black bezel, white printed outline, gloss highlight
-  for (const ins of inserts) {
-    g.save();
-    g.translate(X(ins.x), Y(ins.y));
-    g.rotate(-ins.rot);
-    shapePath(g, ins.shape, ins.size * S * 1.12);
-    g.fillStyle = 'rgba(0,0,0,0.85)';
-    g.fill();
-    shapePath(g, ins.shape, ins.size * S);
-    const ig = g.createRadialGradient(-ins.size * S * 0.3, -ins.size * S * 0.35, 0, 0, 0, ins.size * S * 1.25);
-    ig.addColorStop(0, hexToRgba(ins.color, 0.75));
-    ig.addColorStop(0.6, hexToRgba(ins.color, 0.4));
-    ig.addColorStop(1, hexToRgba(ins.color, 0.22));
-    g.fillStyle = ig;
-    g.fill();
-    g.lineWidth = S * 0.12;
-    g.strokeStyle = 'rgba(245,245,240,0.85)';
-    g.stroke();
-    // specular glint on the lens
-    g.beginPath();
-    g.ellipse(-ins.size * S * 0.3, -ins.size * S * 0.38, ins.size * S * 0.32, ins.size * S * 0.14, -0.5, 0, Math.PI * 2);
-    g.fillStyle = 'rgba(255,255,255,0.28)';
-    g.fill();
-    g.restore();
-  }
+  paintInserts(g, X, Y, S);
 
   // ---- lettering ----
   const text = (t: string, x: number, y: number, size: number, color: string, rot = 0, align: CanvasTextAlign = 'center', weight = 700, glow = true) => {
@@ -576,19 +622,7 @@ export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
   void STANDUPS;
   void SATELLITE;
 
-  // shadowed outline where walls meet the playfield (soft contact AO)
-  g.strokeStyle = 'rgba(0,0,0,0.45)';
-  g.lineCap = 'round';
-  g.lineJoin = 'round';
-  for (const wd of walls) {
-    if (wd.layer !== 0) continue;
-    g.lineWidth = (wd.r * 2 + 1.0) * S;
-    g.filter = `blur(${S * 0.4}px)`;
-    g.beginPath();
-    wd.pts.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))));
-    g.stroke();
-  }
-  g.filter = 'none';
+  paintWallShadows(g, X, Y, S);
   void TABLE;
   return c;
 }
@@ -628,7 +662,7 @@ function rgbOf(hex: string): [number, number, number] {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-function mixHex(a: string, b: string, t: number) {
+export function mixHex(a: string, b: string, t: number) {
   const x = rgbOf(a), y = rgbOf(b);
   return `#${x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, '0')).join('')}`;
 }
@@ -700,6 +734,8 @@ export function drawBackglass(theme: Theme, scale = 1.5): HTMLCanvasElement {
   g.scale(scale, scale);
   const R = rand(99);
 
+  if (currentTable.id === 'abyss') drawAbyssBackglassScene(g, W, H, theme);
+  else {
   // deep space
   const bg = g.createRadialGradient(W * 0.55, H * 0.6, 40, W * 0.5, H * 0.5, W * 0.8);
   bg.addColorStop(0, mixHex(theme.ambient, '#000000', 0.2));
@@ -979,27 +1015,30 @@ export function drawBackglass(theme: Theme, scale = 1.5): HTMLCanvasElement {
   g.stroke();
   g.restore();
 
+  }
+
   // title: chrome letters with a dark outline, slanted like screen-printed backglass lettering
   g.save();
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.font = '900 112px Orbitron, sans-serif';
-  const tw = g.measureText('SPACE CADET').width;
+  const title = TEXT.title;
+  const tw = g.measureText(title).width;
   const ts = Math.min(1, 880 / tw);
   g.translate(W / 2, 160);
   g.scale(ts, ts);
   g.transform(1, 0, -0.14, 1, 0, 0);
   g.lineJoin = 'round';
   g.fillStyle = 'rgba(0,0,0,0.65)';
-  g.fillText('SPACE CADET', 8, 10);
+  g.fillText(title, 8, 10);
   g.strokeStyle = '#06070d';
   g.lineWidth = 22;
-  g.strokeText('SPACE CADET', 0, 0);
+  g.strokeText(title, 0, 0);
   g.strokeStyle = theme.primary;
   g.shadowColor = theme.primary;
   g.shadowBlur = 24;
   g.lineWidth = 10;
-  g.strokeText('SPACE CADET', 0, 0);
+  g.strokeText(title, 0, 0);
   g.shadowBlur = 0;
   const ch = g.createLinearGradient(0, -52, 0, 52);
   ch.addColorStop(0, '#ffffff');
@@ -1008,10 +1047,10 @@ export function drawBackglass(theme: Theme, scale = 1.5): HTMLCanvasElement {
   ch.addColorStop(0.58, '#8f9bb4');
   ch.addColorStop(1, '#eef3ff');
   g.fillStyle = ch;
-  g.fillText('SPACE CADET', 0, 0);
+  g.fillText(title, 0, 0);
   g.strokeStyle = 'rgba(255,255,255,0.5)';
   g.lineWidth = 1.5;
-  g.strokeText('SPACE CADET', 0, -1);
+  g.strokeText(title, 0, -1);
   g.restore();
 
   // ribbon banner
@@ -1019,7 +1058,7 @@ export function drawBackglass(theme: Theme, scale = 1.5): HTMLCanvasElement {
   g.font = '800 34px Orbitron, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  const sub = 'GALACTIC  REMASTER';
+  const sub = TEXT.subtitle.replace(/ /g, '  ');
   const bw = g.measureText(sub).width + 90, bh = 52, by = 266;
   const bx0 = W / 2 - bw / 2, bx1 = W / 2 + bw / 2;
   const dark = mixHex(theme.secondary, '#000000', 0.55);
@@ -1131,24 +1170,27 @@ export function drawApron(theme: Theme): HTMLCanvasElement {
     g.font = '600 17px Orbitron, sans-serif';
     lines.slice(1).forEach((l, k) => g.fillText(l, x + 120, 112 + k * 30));
   };
-  card(28, ['HOW TO PLAY', 'BLACK HOLE', 'STARTS MISSIONS', 'NAV LANES', 'RAISE MULTIPLIER']);
-  card(W - 268, ['BONUSES', 'BOTH RAMPS', 'LIGHT LOCK', 'ASTEROIDS ARM', 'KICKBACK']);
+  const abyss = currentTable.id === 'abyss';
+  card(28, ['HOW TO PLAY', TEXT.hole, abyss ? 'STARTS DIVES' : 'STARTS MISSIONS', TEXT.lanes, 'RAISE MULTIPLIER']);
+  card(W - 268, ['BONUSES', 'BOTH RAMPS', 'LIGHT LOCK', abyss ? 'REEF WALL ARMS' : 'ASTEROIDS ARM', 'KICKBACK']);
   // centre logo, screen-printed
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.font = '900 58px Orbitron, sans-serif';
+  const logoFit = Math.min(1, 430 / g.measureText(TEXT.title).width);
+  g.font = `900 ${Math.floor(58 * logoFit)}px Orbitron, sans-serif`;
   g.lineJoin = 'round';
   g.lineWidth = 10;
   g.strokeStyle = '#000';
-  g.strokeText('SPACE CADET', W / 2, 120);
+  g.strokeText(TEXT.title, W / 2, 120);
   const tg = g.createLinearGradient(0, 90, 0, 150);
   tg.addColorStop(0, '#ffffff');
   tg.addColorStop(1, theme.primary);
   g.fillStyle = tg;
-  g.fillText('SPACE CADET', W / 2, 120);
+  g.fillText(TEXT.title, W / 2, 120);
   g.font = '700 22px Orbitron, sans-serif';
   g.fillStyle = theme.accent;
-  g.fillText('GALACTIC REMASTER', W / 2, 172);
+  g.fillText(TEXT.subtitle, W / 2, 172);
   // bolts
   g.fillStyle = '#7e8696';
   for (const [x, y] of [[300, 30], [724, 30], [300, 270], [724, 270]]) {

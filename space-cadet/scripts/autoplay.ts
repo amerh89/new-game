@@ -1,4 +1,9 @@
 import { Game } from '../src/game/game';
+import { selectTable } from '../src/table/layout';
+import { isTableId } from '../src/table/tables';
+// TABLE=abyss npx tsx scripts/autoplay.ts 8
+const table = process.env.TABLE ?? 'galactic';
+if (isTableId(table)) selectTable(table);
 const seeds = +(process.argv[2] ?? 5);
 for (let s = 1; s <= seeds; s++) {
   const g = new Game({ mode: 'classic', seed: s * 7919 });

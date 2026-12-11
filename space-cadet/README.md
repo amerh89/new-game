@@ -59,6 +59,19 @@ Touch input is tracked per finger, so both flippers work at the same time. Every
 - **Multiball:** make both ramps to light lock, then lock two balls in the Black Hole. Ramps then score jackpots, and the Black Hole scores a super jackpot.
 - **Tilt:** nudging fills a tilt meter. After two warnings the table tilts: flippers go dead and the end-of-ball bonus is lost.
 
+## Second table: Midnight Trench
+
+Pick the table on the title screen. **Midnight Trench** is a deep-sea dive with its own original artwork, layout, names, colours, ranks and mission wording:
+
+- **Riptide** and **Coral Tunnel** ramps, the **Trench** whirlpool (missions, locks, jackpots), **jellyfish** pop bumpers on the left and two **sea urchins** on the right.
+- The **Reef Wall** drop targets, the **Sonar Bank** standups, the **Pearl** target and the **SEA** lanes at the top.
+- Ranks run from **Deckhand** to **Trench Master**, and the nine missions become dives (Dive Check, Sonar Ping, Reef Breaker and so on).
+- The rules are the same as the first table, so everything below applies to both. Both tables share the cabinet (flippers, slings, plunger, orbits, ramp routes), which keeps the physics tests valid for both.
+- With the standard lighting theme, the table uses its own ocean colours. Any unlocked lighting theme still applies.
+- Scores, stats, medals and campaign progress are shared between the tables for now.
+
+Tables are defined in `src/table/tables.ts`; `selectTable()` in `src/table/layout.ts` switches the live layout. The artwork is in `src/render/abyss-art.ts`. Run the autopilot on it with `TABLE=abyss npx tsx scripts/autoplay.ts 8`.
+
 ## Ranks and missions
 
 Shoot the Black Hole while it glows to accept the next mission. Finish it before the timer runs out to be promoted. Higher ranks give longer missions, bigger rewards, multiball battles and larger celebrations.
@@ -149,7 +162,8 @@ src/app/                Next.js routes, PWA manifest and service worker
 src/components/         react-three-fiber canvas, HUD and menus
 src/game/runtime.ts     play session: loop, audio, input, saving
 src/physics/world.ts    pinball physics engine
-src/table/layout.ts     table geometry (shared by physics and rendering)
+src/table/tables.ts     the tables: layout, names, colours, ranks per table
+src/table/layout.ts     table geometry (shared by physics and rendering), selectTable()
 src/game/game.ts        rules: scoring, missions, ranks, multiball, tilt, modes
 src/game/missions.ts    mission definitions and rank names
 src/game/profile.ts     saving, stats, achievements, unlocks, leaderboard, daily challenge
@@ -163,7 +177,7 @@ scripts/                headless physics tools (e.g. npx tsx scripts/sim.ts shot
 
 ## Quality assurance
 
-`npm test` runs 26 tests. They check:
+`npm test` runs 54 tests. The physics and rules tests run once on each table. They check:
 
 - **No tunnelling.** 60 random games with random flipper play, plus balls fired at top speed in 24 directions from 8 starting points. The ball never crosses a wall and never leaves the table.
 - **Flippers.** A flipper swinging at full speed never lets a ball through. Flipper shots reach the upper playfield.
