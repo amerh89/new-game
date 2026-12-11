@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import { drawGlowSprite } from './textures';
 
 /** CPU-simulated, GPU-drawn additive particle system (sparks, bursts, trails). */
+/** hit sparks are sized in table units; this makes them read clearly on a phone */
+const BURST_SIZE = 2.2;
+
 export class Particles {
   readonly cap: number;
   private pos: Float32Array;
@@ -37,14 +40,15 @@ export class Particles {
     this.geo.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1).setUsage(THREE.DynamicDrawUsage));
     const tex = new THREE.CanvasTexture(drawGlowSprite());
     const mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: tex }, scale: { value: 300 * pixelRatio } },
+      // scale: half the drawing-buffer height in pixels, so sizes are true world units at any lens
+      uniforms: { map: { value: tex }, scale: { value: 450 * pixelRatio } },
       vertexShader: /* glsl */ `
         attribute float size; attribute float alpha; attribute vec3 color;
         varying vec3 vColor; varying float vAlpha; uniform float scale;
         void main(){
           vColor = color; vAlpha = alpha;
           vec4 mv = modelViewMatrix * vec4(position,1.0);
-          gl_PointSize = size * scale / -mv.z;
+          gl_PointSize = min(size * projectionMatrix[1][1] * scale / -mv.z, 160.0);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
@@ -62,8 +66,9 @@ export class Particles {
     this.points.renderOrder = 10;
   }
 
-  setPixelRatio(pr: number) {
-    (this.points.material as THREE.ShaderMaterial).uniforms.scale.value = 300 * pr;
+  /** drawing-buffer height in device pixels */
+  setViewport(heightPx: number) {
+    (this.points.material as THREE.ShaderMaterial).uniforms.scale.value = heightPx / 2;
   }
 
   emit(
@@ -96,7 +101,7 @@ export class Particles {
       const s = speed * (0.35 + Math.random() * 0.65);
       this.tmpV.set(Math.cos(a) * Math.cos(e) * s, Math.sin(e) * s, Math.sin(a) * Math.cos(e) * s);
       const c = color.clone().offsetHSL((Math.random() - 0.5) * 0.06, 0, (Math.random() - 0.5) * 0.2);
-      this.emit(p, this.tmpV, c, life * (0.5 + Math.random() * 0.8), size * (0.5 + Math.random()), 2.2, gravity);
+      this.emit(p, this.tmpV, c, life * (0.5 + Math.random() * 0.8), size * BURST_SIZE * (0.5 + Math.random()), 2.2, gravity);
     }
   }
 

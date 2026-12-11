@@ -181,6 +181,11 @@ export class TableView {
   private follow = 0;
   shake = 0;
   private shakeDir = 0;
+  /** player setting: screen shake on hits */
+  shakeEnabled = true;
+  private shakeOff = new THREE.Vector3();
+  private camRight = new THREE.Vector3();
+  private camUp = new THREE.Vector3();
   slowmoAmt = 0;
   private flash = 0;
   private flashColor = new THREE.Color();
@@ -1354,7 +1359,7 @@ export class TableView {
     const pr = targetPixelRatio(this.quality, this.dynamicScale, deviceRatio);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(this.width, this.height, false);
-    this.particles?.setPixelRatio(pr * (this.height / 900));
+    this.particles?.setViewport(this.height * pr);
     if (this.composer) {
       this.composer.setPixelRatio(pr);
       this.composer.setSize(this.width, this.height);
@@ -1657,13 +1662,22 @@ export class TableView {
       cam.position.x += this.follow;
       cam.position.y += Math.sin(t * 0.4) * 0.3;
     }
+    // shake moves the whole picture (camera and its aim together) across the screen
+    this.shakeOff.set(0, 0, 0);
     if (this.shake > 0.001) {
       const s = this.shake;
-      cam.position.x += (Math.random() - 0.5) * s * 1.2 + this.shakeDir * s * 0.6;
-      cam.position.y += (Math.random() - 0.5) * s * 0.8;
-      this.shake *= Math.exp(-rdt * 9);
+      cam.matrixWorld.extractBasis(this.camRight, this.camUp, this.v);
+      this.shakeOff
+        .addScaledVector(this.camRight, (Math.random() - 0.5) * s * 1.6 + this.shakeDir * s * 0.6)
+        .addScaledVector(this.camUp, (Math.random() - 0.5) * s * 1.2);
+      cam.position.add(this.shakeOff);
+      this.shake *= Math.exp(-rdt * 10);
     }
-    cam.lookAt(this.camTarget.x + (this.cameraMode === 'modern' ? this.follow * 0.6 : 0), this.camTarget.y, this.camTarget.z);
+    cam.lookAt(
+      this.camTarget.x + (this.cameraMode === 'modern' ? this.follow * 0.6 : 0) + this.shakeOff.x,
+      this.camTarget.y + this.shakeOff.y,
+      this.camTarget.z + this.shakeOff.z,
+    );
 
     // post uniforms
     this.flash *= Math.exp(-rdt * 6);
@@ -1699,16 +1713,19 @@ export class TableView {
             this.particles.burst(p, new THREE.Color(1, 1, 1), 8, 50, 0.25, 0.5, 0.6);
             this.rings.spawn(tp(e.x, e.y, 0.2), color, 5, 0.4);
             this.flashAt(p, color, 120);
+            this.kick(0.5);
             break;
           case 'sling':
             this.particles.burst(p, color, 18, 30, 0.45, 0.55, 0.3);
             this.flashAt(p, color, 70);
+            this.kick(0.35);
             break;
           case 'spark':
             this.particles.burst(p, color, Math.round(6 + 10 * pw), 26 * (0.6 + pw), 0.35, 0.35, 0.3, 60);
             break;
           case 'drop':
             this.particles.burst(p, color, 30, 22, 0.8, 0.8, 0.6, 20);
+            this.kick(0.4);
             break;
           case 'hole':
             for (let i = 0; i < 40; i++) {
@@ -1724,6 +1741,7 @@ export class TableView {
             this.rings.spawn(tp(e.x, e.y, 0.2), color, 25, 1.0);
             this.rings.spawn(tp(e.x, e.y, 0.2), new THREE.Color(1, 1, 1), 14, 0.7);
             this.flashAt(p, color, 300);
+            this.kick(1.3);
             this.flash = 0.18;
             this.flashColor.copy(color);
             break;
@@ -1735,6 +1753,7 @@ export class TableView {
             this.particles.burst(p, color, 50, 40, 0.8, 0.8, 0.7);
             this.rings.spawn(tp(e.x, e.y, 0.2), color, 9, 0.6);
             this.flashAt(p, color, 120);
+            this.kick(0.6);
             break;
           case 'launch':
             this.particles.burst(tp(e.x, e.y, 1), color.set(this.theme.primary), Math.round(20 * pw) + 6, 30, 0.5, 0.6, 0.6);
@@ -1742,6 +1761,7 @@ export class TableView {
           case 'shockwave':
             this.rings.spawn(tp(e.x, e.y, 0.2), color, 12, 0.7);
             this.particles.burst(p, color, 30, 36, 0.6, 0.6, 0.4);
+            this.kick(0.6);
             break;
           case 'promotion': {
             // higher ranks get a bigger, longer celebration
@@ -1755,11 +1775,13 @@ export class TableView {
                 this.particles.burst(tp(fx, fy, 4), new THREE.Color().setHSL(Math.random(), 1, 0.6), 28, 40, 1.0, 0.6, 0.9, 15);
             }
             this.flash = 0.12 + 0.03 * k;
+            this.kick(1.0);
             this.flashColor.copy(color);
             break;
           }
           case 'drain':
             this.particles.burst(p, color, 24, 20, 0.6, 0.6, 0.6);
+            this.kick(0.8);
             break;
           case 'lane':
             this.particles.burst(p, color, 12, 18, 0.4, 0.5, 0.6);
@@ -1774,14 +1796,20 @@ export class TableView {
         }
         break;
       case 'shake':
-        this.shake = Math.max(this.shake, e.amount);
-        this.shakeDir = e.dir ?? 0;
+        this.kick(e.amount, e.dir ?? 0);
         break;
       case 'ballLost':
         this.flash = 0.25;
         this.flashColor.set('#ff1030');
         break;
     }
+  }
+
+  /** start a screen shake (strength in table units of picture movement) */
+  private kick(amount: number, dir = 0) {
+    if (!this.shakeEnabled) return;
+    if (amount >= this.shake) this.shakeDir = dir;
+    this.shake = Math.max(this.shake, amount);
   }
 
   private flashAt(p: THREE.Vector3, color: THREE.Color, intensity: number) {

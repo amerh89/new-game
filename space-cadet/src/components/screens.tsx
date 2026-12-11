@@ -232,7 +232,7 @@ function Settings({
   runtime: GameRuntime;
 }) {
   const s = profile.settings;
-  const pick = (key: 'quality' | 'camera' | 'voice' | 'slowmo' | 'haptics' | 'showFps', value: string | boolean) => () => {
+  const pick = (key: 'quality' | 'camera' | 'voice' | 'slowmo' | 'haptics' | 'shake' | 'showFps', value: string | boolean) => () => {
     runtime.blip();
     runtime.setSetting(key, value as never);
   };
@@ -280,6 +280,13 @@ function Settings({
           <div className="opts">
             <Opt on={s.slowmo} onClick={pick('slowmo', true)}>ON</Opt>
             <Opt on={!s.slowmo} onClick={pick('slowmo', false)}>OFF</Opt>
+          </div>
+        </div>
+        <div className="setting">
+          SCREEN SHAKE
+          <div className="opts">
+            <Opt on={s.shake} onClick={pick('shake', true)}>ON</Opt>
+            <Opt on={!s.shake} onClick={pick('shake', false)}>OFF</Opt>
           </div>
         </div>
         <div className="setting">
