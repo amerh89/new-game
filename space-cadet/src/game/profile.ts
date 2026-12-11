@@ -19,7 +19,7 @@ export interface Settings {
   shake: boolean;
   ballSkin: string;
   theme: string;
-  /** Which table is loaded ('galactic' or 'abyss'). */
+  /** Which table is loaded ('galactic', 'abyss' or 'neon'). */
   table: string;
 }
 

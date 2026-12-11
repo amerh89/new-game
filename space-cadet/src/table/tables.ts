@@ -6,7 +6,7 @@
  * mission wording and artwork.
  */
 
-export type TableId = 'galactic' | 'abyss';
+export type TableId = 'galactic' | 'abyss' | 'neon';
 
 export interface TableText {
   /** big title on the menus and HUD */
@@ -280,9 +280,119 @@ const ABYSS: TableSpec = {
   },
 };
 
-export const TABLES: Record<TableId, TableSpec> = { galactic: GALACTIC, abyss: ABYSS };
-export const TABLE_IDS: TableId[] = ['galactic', 'abyss'];
+const NEON: TableSpec = {
+  id: 'neon',
+  text: {
+    title: 'NEON SKYLINE',
+    subtitle: 'AFTER DARK DOWNTOWN',
+    blurb: 'Run the glowing streets of a city that never sleeps.',
+    hole: 'THE VAULT',
+    rampL: 'SKYWAY',
+    rampR: 'MAGLEV',
+    dropBank: 'BILLBOARDS',
+    standupBank: 'SIGNAL BANK',
+    satellite: 'ANTENNA',
+    orbit: 'RING ROAD',
+    orbitSub: 'CRUISING THE RING ROAD',
+    lanes: 'CITY LANES',
+    bumpers: 'POWER NODES',
+    endless: 'ENDLESS NIGHT',
+    allDone: 'THE CITY IS YOURS · ELITE RUNS UNLOCKED',
+    gravity: 'GRID OVERLOAD',
+    voiceWelcome: 'Welcome downtown, rookie. The night is young.',
+    voiceEndless: 'Endless night. Keep the lights on as long as you can.',
+    voiceGravity: 'Warning. Grid overload.',
+    voiceMissionDone: 'Job complete. Clean work, runner.',
+    voiceGameOverTop: 'Game over, Neon Legend. The city remembers your name.',
+    frenzy: 'POWER SURGE',
+    frenzySub: 'NODES 5X · SHOOT THE VAULT FOR THE POT',
+    voiceFrenzy: 'Power surge! Light up the nodes.',
+  },
+  palette: { primary: '#18f0ff', secondary: '#9b4dff', accent: '#ff2bd6', ambient: '#0a0620' },
+  ramps: {
+    rampL: { name: 'SKYWAY', color: '#18f0ff' },
+    rampR: { name: 'MAGLEV', color: '#ff2bd6', tube: [4, 8] },
+  },
+  bumpers: [
+    // three power nodes over the vault
+    { id: 'bumper0', x: 18, y: 79, r: 2.6 },
+    { id: 'bumper1', x: 25, y: 84.5, r: 2.6 },
+    { id: 'bumper2', x: 32, y: 79, r: 2.6 },
+    // a pair of transformers on the right
+    { id: 'bumper3', x: 43, y: 68, r: 2.2 },
+    { id: 'bumper4', x: 42.2, y: 77, r: 2.2 },
+  ],
+  hole: { x: 25, y: 68, r: 1.75, ringR: 6, ejectDeg: -118 },
+  missionTarget: { dx: 7.6, dy: 5.6 },
+  standupYs: [60, 65, 70],
+  satelliteY: 58,
+  dropA: [47.4, 37.5],
+  dropB: [45.6, 49.5],
+  belt: { from: [38.4, 62.0], to: [39.4, 78.0], arrow: [38.0, 58.4, -0.2] },
+  colors: {
+    ranks: ['#18f0ff', '#ff2bd6', '#ffe14d'],
+    mission: '#ff8a1f',
+    orbit: '#39ff88',
+    lock: '#7df9ff',
+    gold: '#ffe14d',
+    jackpot: '#ff2bd6',
+    belt: '#ffe14d',
+    lane: '#18f0ff',
+    danger: '#ff3355',
+    drop: '#ff2bd6',
+    standup: '#39ff88',
+    satellite: '#ffe14d',
+    ringA: '#18f0ff',
+    ringB: '#ff2bd6',
+    holeGlow: '#ff2bd6',
+  },
+  ranks: [
+    'Rookie', 'Runner', 'Courier', 'Tracer', 'Circuit Breaker',
+    'Grid Captain', 'Skyline Ace', 'District Boss', 'Neon Legend',
+  ],
+  missions: {
+    launch: {
+      name: 'Power Up', brief: 'Hit the power nodes 6 times.',
+      voice: 'Power up. Wake the grid.', labels: ['Power nodes'],
+    },
+    targets: {
+      name: 'Signal Check', brief: 'Hit any 3 targets.',
+      voice: 'Signal check. Hit three targets.', labels: ['Targets'],
+    },
+    asteroids: {
+      name: 'Billboard Blitz', brief: 'Knock down all three billboards.',
+      voice: 'Billboard blitz. Take them all down.', labels: ['Billboards'],
+    },
+    satellite: {
+      name: 'Night Cruise', brief: 'Cruise the ring road or spin the spinner 12 times, then hit the antenna.',
+      voice: 'Night cruise. Ride the ring road, then hit the antenna.', labels: ['Spins', 'Antenna'],
+    },
+    aliens: {
+      name: 'Blackout', brief: 'Hit the power nodes 15 times.',
+      voice: 'Blackout downtown. Get the power back.', labels: ['Power nodes'],
+    },
+    hyperspace: {
+      name: 'Skyway Sprint', brief: 'Make 2 ramp shots.',
+      voice: 'Skyway sprint. Make two ramp shots.', labels: ['Ramp shots'],
+    },
+    blackhole: {
+      name: 'Vault Heist', brief: 'Crack the vault twice.',
+      voice: 'Vault heist. Crack the vault twice.', labels: ['Vault hits'],
+    },
+    warfare: {
+      name: 'Street Race', brief: 'Two-ball race: 3 ramps and 15 power nodes.',
+      voice: 'Street race. Two balls, full throttle.', labels: ['Ramp shots', 'Power nodes'],
+    },
+    final: {
+      name: 'Midnight Run', brief: 'Three-ball finale: both ramps, the billboards and the vault.',
+      voice: 'This is the big one. Own the night.', labels: ['Skyway', 'Maglev', 'Billboards', 'Vault'],
+    },
+  },
+};
+
+export const TABLES: Record<TableId, TableSpec> = { galactic: GALACTIC, abyss: ABYSS, neon: NEON };
+export const TABLE_IDS: TableId[] = ['galactic', 'abyss', 'neon'];
 
 export function isTableId(v: unknown): v is TableId {
-  return v === 'galactic' || v === 'abyss';
+  return v === 'galactic' || v === 'abyss' || v === 'neon';
 }

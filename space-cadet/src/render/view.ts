@@ -17,6 +17,7 @@ import {
   drawPlayfield, canvasTexture, drawBackglass, drawApron, drawBumperCap, drawStripes, drawChevrons, drawSky,
   drawRoughness, drawWood, drawBrushed, drawGlassSheen, PF, PF_W, PF_H,
 } from './textures';
+import { drawNeonChase } from './neon-art';
 import { Particles, Rings, Popups } from './particles';
 import { loadRoomHDR, loadCabinetWood } from './assets';
 
@@ -163,6 +164,8 @@ export class TableView {
   /** glowing chevron lanes laid flat on each ramp floor: the lit-ramp signal seen from above */
   private rampLanes: { id: 'rampL' | 'rampR'; mat: THREE.MeshBasicMaterial; tex: THREE.Texture }[] = [];
   private wormholeGlow?: THREE.MeshBasicMaterial;
+  /** neon city table: glowing tubes along the walls (empty on the other tables) */
+  private neonTubes: { mat: THREE.MeshBasicMaterial; tex: THREE.Texture; phase: number }[] = [];
   private holeMat!: THREE.ShaderMaterial;
   private holeBeam!: THREE.Mesh;
   private keyLight!: THREE.DirectionalLight;
@@ -235,6 +238,7 @@ export class TableView {
     this.buildEnvironment();
     this.buildPlayfield();
     this.buildWalls();
+    if (currentTable.id === 'neon') this.buildNeonTubes();
     this.buildCabinet();
     this.buildBumpers();
     this.buildSlings();
@@ -476,6 +480,55 @@ export class TableView {
       p.castShadow = r.castShadow = c.castShadow = true;
       g.add(p, r, c);
       this.table.add(g);
+    }
+  }
+
+  /**
+   * Neon city table: a glowing tube runs along the top of every cabinet wall and
+   * guide rail, so the whole table is outlined in neon. Each tube is coloured
+   * along its length and carries a slow-running band of brighter light.
+   */
+  private buildNeonTubes() {
+    const palette = ['#18f0ff', '#9b4dff', '#ff2bd6'].map((h) => new THREE.Color(h));
+    const along = (t: number, offset: number) => {
+      // smooth cycle cyan -> purple -> pink -> cyan along the tube
+      const u = (((t + offset) % 1) + 1) % 1 * palette.length;
+      const a = palette[Math.floor(u) % palette.length], b = palette[(Math.floor(u) + 1) % palette.length];
+      return a.clone().lerp(b, u - Math.floor(u));
+    };
+    let n = 0;
+    for (const wd of walls) {
+      if (wd.layer !== 0 || (wd.style !== 'outer' && wd.style !== 'guide')) continue;
+      if (wd.pts.length < 2) continue;
+      const h = wd.height + 0.25;
+      const path = new THREE.CurvePath<THREE.Vector3>();
+      let len = 0;
+      for (let i = 1; i < wd.pts.length; i++) {
+        const a = tp(wd.pts[i - 1][0], wd.pts[i - 1][1], h), b = tp(wd.pts[i][0], wd.pts[i][1], h);
+        if (a.distanceTo(b) < 1e-3) continue;
+        path.add(new THREE.LineCurve3(a, b));
+        len += a.distanceTo(b);
+      }
+      if (!path.curves.length) continue;
+      const segs = Math.max(8, Math.round(len * 2));
+      const geo = new THREE.TubeGeometry(path as unknown as THREE.Curve<THREE.Vector3>, segs, 0.32, 8, false);
+      // colour each ring of vertices by how far along the tube it is
+      const uv = geo.attributes.uv as THREE.BufferAttribute;
+      const colors = new Float32Array(uv.count * 3);
+      for (let i = 0; i < uv.count; i++) {
+        const c = along(uv.getX(i) * (len / 90), n * 0.37);
+        colors.set([c.r, c.g, c.b], i * 3);
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      const tex = canvasTexture(drawNeonChase(), true, 1);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.repeat.set(Math.max(1, Math.round(len / 14)), 1);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: tex, vertexColors: true, toneMapped: false });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.renderOrder = 2;
+      this.table.add(mesh);
+      this.neonTubes.push({ mat, tex, phase: n * 1.7 });
+      n++;
     }
   }
 
@@ -1023,7 +1076,7 @@ export class TableView {
     this.table.add(lip);
     // animated accretion disc
     this.holeMat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : 0x8a4dff) }, colB: { value: new THREE.Color(this.theme.accent) } },
+      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : currentTable.id === 'neon' ? 0xff2bd6 : 0x8a4dff) }, colB: { value: new THREE.Color(this.theme.accent) } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: /* glsl */ `
         uniform float time; uniform float intensity; uniform vec3 colA; uniform vec3 colB; varying vec2 vUv;
@@ -1048,7 +1101,7 @@ export class TableView {
     disc.renderOrder = 5;
     this.table.add(disc);
     // vertical beam when the hole is "ready"
-    const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.id === 'abyss' ? 0x5fd8ff : 0xb06bff).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.id === 'abyss' ? 0x5fd8ff : currentTable.id === 'neon' ? 0xff5ce0 : 0xb06bff).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     this.holeBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 10, 24, 1, true), beamMat);
     tp(x, y, 5, this.holeBeam.position);
     this.holeBeam.renderOrder = 6;
@@ -1264,6 +1317,7 @@ export class TableView {
     this.rampLedTex = [];
     this.rampLedMats = [];
     this.rampLanes = [];
+    this.neonTubes = [];
     this.themeLights = [];
     this.rings = new Rings(18);
     this.popups = new Popups(10);
@@ -1624,6 +1678,14 @@ export class TableView {
       // unlit: barely there; lit: bright pulsing chevrons; a shot flashes the whole lane
       const k = lit ? 1.5 + 1.1 * pulse : 0.12;
       lane.mat.color.copy(this.rampColors[lane.id === 'rampL' ? 0 : 1]).multiplyScalar(k + game.rampFlash[lane.id] * 3);
+    }
+    // neon tubes: a steady hum, faster and brighter in multiball, flickering on tilt
+    for (const nt of this.neonTubes) {
+      nt.tex.offset.x -= rdt * (game.multiball ? 0.9 : 0.25);
+      let k = 1.5 + 0.15 * Math.sin(t * 2 + nt.phase) + game.promotionGlow * 0.8;
+      if (game.multiball) k += 0.6 + 0.4 * Math.sin(t * 9 + nt.phase);
+      if (game.tilted) k = Math.sin(t * 37 + nt.phase * 3) > 0.6 ? 0.9 : 0.08;
+      nt.mat.color.setScalar(k);
     }
     if (this.wormholeGlow) {
       const lit = rampLit('rampR');

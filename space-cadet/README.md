@@ -75,6 +75,18 @@ Pick the table on the title screen. **Midnight Trench** is a deep-sea dive with 
 
 Tables are defined in `src/table/tables.ts`; `selectTable()` in `src/table/layout.ts` switches the live layout. The artwork is in `src/render/abyss-art.ts`. Run the autopilot on it with `TABLE=abyss npx tsx scripts/autoplay.ts 8`.
 
+## Third table: Neon Skyline
+
+**Neon Skyline** is a city at night, outlined in glowing neon tubes and LED strips. Its names, signs and buildings are made up for this game:
+
+- **Skyway** and **Maglev** ramps, **The Vault** (missions, locks, jackpots), three **power node** bumpers over the vault and two more on the right.
+- The **Billboards** drop targets, the **Signal Bank** standups, the **Antenna** target and the **ZAP** lanes at the top.
+- Every cabinet wall and guide rail carries a 3D neon tube with light running along it. The tubes hum faster and brighter in multiball and flicker on a tilt.
+- Ranks run from **Rookie** to **Neon Legend**, and the nine missions become jobs (Power Up, Signal Check, Billboard Blitz, Vault Heist, Midnight Run and so on).
+- The rules, lit ramps, multiball and hit effects are the same as on the other tables.
+
+The artwork is in `src/render/neon-art.ts`. Run the autopilot on it with `TABLE=neon npx tsx scripts/autoplay.ts 8`.
+
 ## Ranks and missions
 
 Shoot the Black Hole while it glows to accept the next mission. Finish it before the timer runs out to be promoted. Higher ranks give longer missions, bigger rewards, multiball battles and larger celebrations.
