@@ -1,3 +1,5 @@
+import type { TableSpec } from '../table/tables';
+
 export type GoalKind =
   | 'ramp' | 'rampL' | 'rampR' | 'bumper' | 'drop' | 'dropBank' | 'standup' | 'standupBank'
   | 'spinner' | 'orbit' | 'blackHole' | 'satellite' | 'lane' | 'sling' | 'jackpot' | 'target';
@@ -29,7 +31,7 @@ export interface MissionDef {
  * choose between them; hitting a lit mission target twice (or shooting the black
  * hole) starts the chosen one. Early missions are quick so the first minute pays off.
  */
-export const MISSIONS: MissionDef[] = [
+const BASE_MISSIONS: MissionDef[] = [
   {
     id: 'launch', name: 'Flight Check', rank: 0, color: '#4cc9ff',
     brief: 'Hit the bumpers 6 times.',
@@ -106,10 +108,30 @@ export const MISSIONS: MissionDef[] = [
   },
 ];
 
-export const RANKS = [
+/** missions with the current table's wording (live binding, set by selectTable) */
+export let MISSIONS: MissionDef[] = BASE_MISSIONS;
+
+/** rank names for the current table, title case (live binding) */
+export let RANKS: string[] = [
   'Cadet', 'Ensign', 'Lieutenant', 'Captain', 'Lieutenant Commander',
   'Commander', 'Commodore', 'Admiral', 'Fleet Admiral',
 ];
+
+/** Reword missions and ranks for a table. Goals, timers and rewards never change. */
+export function applyTableMissions(spec: TableSpec) {
+  RANKS = [...spec.ranks];
+  MISSIONS = BASE_MISSIONS.map((m) => {
+    const t = spec.missions[m.id];
+    if (!t) return m;
+    return {
+      ...m,
+      name: t.name,
+      brief: t.brief,
+      voice: t.voice,
+      goals: m.goals.map((g, i) => ({ ...g, label: t.labels[i] ?? g.label })),
+    };
+  });
+}
 
 export interface MissionProgress {
   def: MissionDef;

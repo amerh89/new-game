@@ -2,7 +2,7 @@
  * Game rules: scoring, missions, ranks, multiball, ball save, tilt, modes.
  * Pure logic on top of the physics world — no DOM, so it is unit-testable.
  */
-import { buildTable, RAMPS, PLUNGER, BLACK_HOLE, LANE_X, inserts, type TableHandles } from '../table/layout';
+import { buildTable, RAMPS, PLUNGER, BLACK_HOLE, LANE_X, BUMPERS, STANDUPS, DROPS, inserts, TEXT, type TableHandles } from '../table/layout';
 import { BALL_RADIUS, type Ball, type Collider, type SensorEvent, type HitEvent, type FlipperHitEvent } from '../physics/world';
 import {
   MISSIONS, RANKS, applyGoal, missionDone, goalDone, goalTarget,
@@ -263,9 +263,9 @@ export class Game {
     this.emit({ type: 'rank', rank: this.rank });
     const welcome =
       o.mode === 'campaign' ? `Welcome back, ${RANKS[this.rank]}.` :
-      o.mode === 'endless' ? 'Endless patrol. Survive as long as you can.' :
+      o.mode === 'endless' ? TEXT.voiceEndless :
       o.mode === 'daily' ? `Daily challenge. ${o.daily?.modifier.name}.` :
-      'Welcome aboard, cadet.';
+      TEXT.voiceWelcome;
     this.emit({ type: 'voice', text: welcome });
     this.newBall();
   }
@@ -288,7 +288,7 @@ export class Game {
     this.skillLane = Math.floor(this.random() * 3);
     this.skillTimer = 0;
     this.feedBall();
-    const label = this.opts.mode === 'endless' ? 'ENDLESS PATROL' : `BALL ${this.ballNumber}`;
+    const label = this.opts.mode === 'endless' ? TEXT.endless : `BALL ${this.ballNumber}`;
     this.emit({ type: 'message', text: label, sub: 'HOLD LAUNCH TO CHARGE · RELEASE TO FIRE', time: 2.5 });
     this.emit({ type: 'music', intensity: this.musicIntensity() });
   }
@@ -491,7 +491,7 @@ export class Game {
         if (!this.tilted && ++this.bumperLevelHits >= BUMPER_LEVEL_HITS) {
           this.bumperLevelHits = 0;
           if (this.bumperLevel < 5) this.bumperLevel++;
-          this.addScore(SCORE.bumperLevel * this.bumperLevel, 25, 80, 'BUMPERS UP');
+          this.addScore(SCORE.bumperLevel * this.bumperLevel, BUMPERS[2].x, BUMPERS[2].y + 4, 'BUMPERS UP');
           this.emit({ type: 'message', text: `BUMPERS LEVEL ${this.bumperLevel + 1}`, sub: `${(SCORE.bumper * (1 + this.bumperLevel)).toLocaleString('en-US')} PER HIT`, time: 1.8, color: '#ff9a2e', priority: 1 });
           this.emit({ type: 'sfx', name: 'laneComplete' });
           this.lightShow('radial', '#ff9a2e', 1);
@@ -529,8 +529,8 @@ export class Game {
           this.standups[i] = true;
           if (this.standups.every((s) => s)) {
             this.standups = [false, false, false];
-            this.addScore(SCORE.standupBank, 10, 62, 'TARGET BANK');
-            this.emit({ type: 'message', text: 'TARGET BANK', sub: `BONUS ${Math.min(6, this.bonusMult + 1)}X`, time: 2, color: '#5affc8' });
+            this.addScore(SCORE.standupBank, 10, STANDUPS[1].cy, TEXT.standupBank);
+            this.emit({ type: 'message', text: TEXT.standupBank, sub: `BONUS ${Math.min(6, this.bonusMult + 1)}X`, time: 2, color: '#5affc8' });
             this.bonusMult = Math.min(6, this.bonusMult + 1);
             this.emit({ type: 'sfx', name: 'laneComplete' });
             this.lightShow('chase', '#5affc8', 1);
@@ -560,7 +560,7 @@ export class Game {
           this.missionSel = (this.missionSel + (i === 0 ? offer.length - 1 : 1)) % offer.length;
           const def = MISSIONS[offer[this.missionSel]];
           this.missionWait = 0;
-          this.emit({ type: 'message', text: def.secret && this.rank < 8 ? 'CLASSIFIED' : def.name.toUpperCase(), sub: `${def.brief.toUpperCase()} · BLACK HOLE STARTS`, time: 2.4, color: def.color, priority: 1 });
+          this.emit({ type: 'message', text: def.secret && this.rank < 8 ? 'CLASSIFIED' : def.name.toUpperCase(), sub: `${def.brief.toUpperCase()} · ${TEXT.hole} STARTS`, time: 2.4, color: def.color, priority: 1 });
         }
         break;
       }
@@ -592,11 +592,11 @@ export class Game {
     this.missionEvent('drop');
     if (this.drops.every((d) => d)) {
       this.gs.dropBanks++;
-      this.addScore(SCORE.dropBank, 44, 44, 'ASTEROID FIELD');
+      this.addScore(SCORE.dropBank, DROPS[1].cx - 2, DROPS[1].cy, TEXT.dropBank);
       this.kickbackLit = true;
       this.hurry = SCORE.hurryStart * (1 + this.missionLoop);
       this.hurryTime = HURRY_TIME;
-      this.emit({ type: 'message', text: 'HURRY-UP', sub: `SHOOT THE BLACK HOLE FOR ${this.hurry.toLocaleString('en-US')}`, time: 2.4, color: '#ff7a2f', priority: 2 });
+      this.emit({ type: 'message', text: 'HURRY-UP', sub: `SHOOT THE ${TEXT.hole} FOR ${this.hurry.toLocaleString('en-US')}`, time: 2.4, color: '#ff7a2f', priority: 2 });
       this.emit({ type: 'voice', text: 'Hurry up!' });
       this.lightShow('sweepUp', '#ff7a2f', 1.2);
       this.emit({ type: 'sfx', name: 'laneComplete' });
@@ -677,13 +677,13 @@ export class Game {
           this.lanes[i] = true;
           if (this.lanes.every((l) => l)) {
             this.lanes = [false, false, false];
-            this.addScore(SCORE.laneComplete, 25, 92, 'NAV LANES');
+            this.addScore(SCORE.laneComplete, 25, 92, TEXT.lanes);
             if (this.playfieldMult < 5) {
               this.playfieldMult++;
-              this.emit({ type: 'message', text: `${this.playfieldMult}X MULTIPLIER`, sub: 'NAV LANES COMPLETE', time: 2, color: '#ffcf3a' });
+              this.emit({ type: 'message', text: `${this.playfieldMult}X MULTIPLIER`, sub: `${TEXT.lanes} COMPLETE`, time: 2, color: '#ffcf3a' });
               this.emit({ type: 'voice', text: `Multiplier ${this.playfieldMult} x.` });
             } else {
-              this.emit({ type: 'message', text: 'NAV LANES', sub: 'MAX MULTIPLIER', time: 1.5, color: '#ffcf3a' });
+              this.emit({ type: 'message', text: TEXT.lanes, sub: 'MAX MULTIPLIER', time: 1.5, color: '#ffcf3a' });
             }
             this.emit({ type: 'sfx', name: 'laneComplete' });
           }
@@ -740,7 +740,7 @@ export class Game {
     this.rampFlash[id] = 1;
     this.gs.ramps++;
     this.bonusCounts.ramps++;
-    const name = id === 'rampL' ? 'HYPERSPACE' : 'WORMHOLE';
+    const name = id === 'rampL' ? RAMPS[0].name : RAMPS[1].name;
     const color = id === 'rampL' ? RAMPS[0].color : RAMPS[1].color;
     this.addScore(SCORE.ramp * (this.opts.daily?.modifier.rampMult ?? 1), b.x, b.y, name);
     this.emit({ type: 'sfx', name: 'rampMade', x: b.x / 27 - 1, pitch: id === 'rampL' ? 1 : 1.12 });
@@ -760,7 +760,7 @@ export class Game {
       this.missionEvent('jackpot');
       if (!this.jackpotsLit.rampL && !this.jackpotsLit.rampR) {
         this.superJackpotLit = true;
-        this.emit({ type: 'message', text: 'SUPER JACKPOT LIT', sub: 'SHOOT THE BLACK HOLE', time: 2.5, color: '#ffcf3a' });
+        this.emit({ type: 'message', text: 'SUPER JACKPOT LIT', sub: `SHOOT THE ${TEXT.hole}`, time: 2.5, color: '#ffcf3a' });
       }
     } else {
       this.emit({ type: 'message', text: name, sub: `${this.gs.ramps} RAMP${this.gs.ramps === 1 ? '' : 'S'}`, time: 1.2, color });
@@ -775,16 +775,16 @@ export class Game {
     if (this.multiball || this.lockLit) return;
     this.lockLit = true;
     this.rampsForLock = 0;
-    this.emit({ type: 'message', text: 'LOCK IS LIT', sub: 'SHOOT THE BLACK HOLE', time: 2, color: '#5affc8', priority: 1 });
+    this.emit({ type: 'message', text: 'LOCK IS LIT', sub: `SHOOT THE ${TEXT.hole}`, time: 2, color: '#5affc8', priority: 1 });
     this.emit({ type: 'voice', text: 'Lock is lit.' });
   }
 
   private orbitMade(b: Ball) {
     this.gs.orbits++;
     this.bonusCounts.orbits++;
-    this.addScore(SCORE.orbit, b.x, b.y, 'ORBIT');
+    this.addScore(SCORE.orbit, b.x, b.y, TEXT.orbit);
     this.emit({ type: 'sfx', name: 'orbit' });
-    this.emit({ type: 'message', text: 'ORBIT', sub: 'SATELLITE SWEEP', time: 1.2, color: '#8cff5a' });
+    this.emit({ type: 'message', text: TEXT.orbit, sub: TEXT.orbitSub, time: 1.2, color: '#8cff5a' });
     this.comboShot(b.x, b.y);
     this.missionEvent('orbit');
   }
@@ -809,7 +809,7 @@ export class Game {
     this.gs.blackHoles++;
     this.emit({ type: 'sfx', name: 'holeIn' });
     this.emit({ type: 'fx', kind: 'hole', x: BLACK_HOLE.x, y: BLACK_HOLE.y, color: '#b06bff' });
-    this.addScore(SCORE.blackHole, BLACK_HOLE.x, BLACK_HOLE.y, 'BLACK HOLE');
+    this.addScore(SCORE.blackHole, BLACK_HOLE.x, BLACK_HOLE.y, TEXT.hole);
     let hold = 1.1;
     if (this.tilted) {
       this.holeTimer = hold;
@@ -873,7 +873,7 @@ export class Game {
     b.sink = 0;
     this.world.placeBall(b, BLACK_HOLE.x, BLACK_HOLE.y);
     // kick toward the left flipper with a little variation
-    const a = (-118 + (this.random() - 0.5) * 16) * (Math.PI / 180);
+    const a = (BLACK_HOLE.ejectDeg + (this.random() - 0.5) * 16) * (Math.PI / 180);
     const sp = 150 + this.random() * 30;
     b.vx = Math.cos(a) * sp;
     b.vy = Math.sin(a) * sp;
@@ -938,7 +938,7 @@ export class Game {
       this.missionsDone.clear();
       this.missionLoop++;
       if (this.opts.mode === 'campaign' || this.missionLoop === 1) {
-        this.emit({ type: 'message', text: 'ALL MISSIONS COMPLETE', sub: 'THE GALAXY IS SAFE · ELITE MISSIONS UNLOCKED', time: 4, color: '#ffcf3a', priority: 3 });
+        this.emit({ type: 'message', text: 'ALL MISSIONS COMPLETE', sub: TEXT.allDone, time: 4, color: '#ffcf3a', priority: 3 });
       }
     }
     // promotion
@@ -952,11 +952,11 @@ export class Game {
       this.emit({ type: 'sfx', name: 'promotion' });
       if ([2, 4, 6].includes(this.rank)) {
         this.extraBallLit = true;
-        this.emit({ type: 'message', text: 'EXTRA BALL LIT', sub: 'SHOOT THE BLACK HOLE', time: 2.5, color: '#ffcf3a', priority: 2 });
+        this.emit({ type: 'message', text: 'EXTRA BALL LIT', sub: `SHOOT THE ${TEXT.hole}`, time: 2.5, color: '#ffcf3a', priority: 2 });
       }
     } else {
       this.emit({ type: 'message', text: 'MISSION COMPLETE', sub: `+${Math.round(reward).toLocaleString('en-US')}`, time: 3, color: def.color, priority: 3 });
-      this.emit({ type: 'voice', text: 'Mission complete. Outstanding work, admiral.' });
+      this.emit({ type: 'voice', text: TEXT.voiceMissionDone });
     }
     // endless: completing missions recharges the shield
     if (this.opts.mode === 'endless') {
@@ -1090,7 +1090,7 @@ export class Game {
         { label: 'RAMPS', value: c.ramps * 15_000 },
         { label: 'ORBITS', value: c.orbits * 12_000 },
         { label: 'TARGETS', value: c.targets * 3_000 },
-        { label: 'FIGHTERS', value: c.bumpers * 500 },
+        { label: TEXT.bumpers, value: c.bumpers * 500 },
         { label: 'MISSIONS', value: c.missions * 100_000 },
         { label: 'RANK', value: (this.rank + 1) * 20_000 },
       ];
@@ -1120,7 +1120,7 @@ export class Game {
     this.t.flipL.pressed = this.t.flipR.pressed = false;
     this.emit({ type: 'music', intensity: 0 });
     this.emit({ type: 'sfx', name: 'gameOver' });
-    this.emit({ type: 'voice', text: this.rank >= 8 ? 'Game over, Fleet Admiral. The galaxy salutes you.' : `Game over. Final rank: ${RANKS[this.rank]}.` });
+    this.emit({ type: 'voice', text: this.rank >= 8 ? TEXT.voiceGameOverTop : `Game over. Final rank: ${RANKS[this.rank]}.` });
     this.emit({ type: 'gameOver', summary: this.summary() });
   }
 
@@ -1236,8 +1236,8 @@ export class Game {
       const lvl = Math.min(10, Math.floor(this.elapsed / 45));
       if (lvl !== this.endlessLevel) {
         this.endlessLevel = lvl;
-        this.emit({ type: 'message', text: 'GRAVITY WELL INTENSIFIES', sub: `LEVEL ${lvl + 1}`, time: 2, color: '#b06bff' });
-        this.emit({ type: 'voice', text: 'Warning. Gravity increasing.' });
+        this.emit({ type: 'message', text: TEXT.gravity, sub: `LEVEL ${lvl + 1}`, time: 2, color: '#b06bff' });
+        this.emit({ type: 'voice', text: TEXT.voiceGravity });
       }
       w.gravity = this.gravityBase * (1 + lvl * 0.045);
       if (!inShooter && !this.tilted) this.score += Math.round(dt * 1000 * (1 + lvl));
@@ -1460,7 +1460,7 @@ export class Game {
     if (this.phase === 'bonus') return { top: 'END OF BALL', bottom: `BONUS ${this.bonusMult}X`, color: '#ff9a2e' };
     if (this.phase !== 'playing') return { top: 'GAME OVER', bottom: fmtN(this.score), color: '#ff9a2e' };
     if (this.laneBall() && !this.ballInPlay) return { top: `BALL ${this.ballNumber}`, bottom: 'PULL THE PLUNGER · AIM FOR A LIT LANE', color: '#ff9a2e' };
-    if (this.hurry > 0) return { top: `HURRY-UP ${fmtN(this.hurry)}`, bottom: 'SHOOT THE BLACK HOLE', color: '#ff7a2f' };
+    if (this.hurry > 0) return { top: `HURRY-UP ${fmtN(this.hurry)}`, bottom: `SHOOT THE ${TEXT.hole}`, color: '#ff7a2f' };
     if (this.mission) {
       const m = this.mission;
       const i = m.def.goals.findIndex((_, k) => !goalDone(m, k));
@@ -1468,16 +1468,16 @@ export class Game {
       return { top: `${m.def.name.toUpperCase()} ${Math.ceil(Math.max(0, m.timeLeft))}`, bottom: `${g.label.toUpperCase()} ${m.counts[Math.max(0, i)]}/${goalTarget(m, Math.max(0, i))}`, color: m.def.color };
     }
     if (this.multiball) {
-      if (this.superJackpotLit) return { top: 'SUPER JACKPOT LIT', bottom: 'SHOOT THE BLACK HOLE', color: '#ffcf3a' };
+      if (this.superJackpotLit) return { top: 'SUPER JACKPOT LIT', bottom: `SHOOT THE ${TEXT.hole}`, color: '#ffcf3a' };
       return { top: `JACKPOT ${fmtN(this.jackpotValue)}`, bottom: 'SHOOT A LIT RAMP', color: '#ff3df2' };
     }
     if (this.missionReady) {
       const d = this.nextMissionDef;
       const name = d.secret && this.rank < 8 ? 'CLASSIFIED' : d.name.toUpperCase();
-      return { top: `MISSION: ${name}`, bottom: 'GOLD TARGETS CHANGE IT · BLACK HOLE STARTS', color: d.color };
+      return { top: `MISSION: ${name}`, bottom: `GOLD TARGETS CHANGE IT · ${TEXT.hole} STARTS`, color: d.color };
     }
-    if (this.lockLit) return { top: 'LOCK IS LIT', bottom: 'SHOOT THE BLACK HOLE', color: '#5affc8' };
-    if (this.extraBallLit) return { top: 'EXTRA BALL LIT', bottom: 'SHOOT THE BLACK HOLE', color: '#ffcf3a' };
+    if (this.lockLit) return { top: 'LOCK IS LIT', bottom: `SHOOT THE ${TEXT.hole}`, color: '#5affc8' };
+    if (this.extraBallLit) return { top: 'EXTRA BALL LIT', bottom: `SHOOT THE ${TEXT.hole}`, color: '#ffcf3a' };
     return { top: 'NEXT MISSION SOON', bottom: 'RAMPS LIGHT THE LOCK', color: '#ff9a2e' };
   }
 

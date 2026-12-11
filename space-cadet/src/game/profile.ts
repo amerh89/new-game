@@ -1,4 +1,5 @@
 /** Local persistence: settings, statistics, achievements, unlocks, leaderboard, campaign. */
+import { TABLES, isTableId } from '../table/tables';
 
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 export type CameraMode = 'classic' | 'modern';
@@ -16,6 +17,8 @@ export interface Settings {
   haptics: boolean;
   ballSkin: string;
   theme: string;
+  /** Which table is loaded ('galactic' or 'abyss'). */
+  table: string;
 }
 
 export interface Stats {
@@ -92,6 +95,7 @@ export function defaultSettings(): Settings {
     haptics: true,
     ballSkin: 'chrome',
     theme: 'nebula',
+    table: 'galactic',
   };
 }
 
@@ -244,6 +248,18 @@ export const THEMES: Theme[] = [
   { id: 'synthwave', name: 'Synthwave', unlock: 'Complete 3 Daily Challenges', check: (p) => p.stats.dailyCompleted >= 3, primary: '#ff3df2', secondary: '#29e3ff', accent: '#ffe14d', ambient: '#1d0730' },
   { id: 'voidgold', name: 'Void Gold', unlock: 'Reach Fleet Admiral', check: (p) => p.stats.highestRank >= 8, primary: '#ffcf3a', secondary: '#ffffff', accent: '#ff9d00', ambient: '#0c0a04' },
 ];
+
+/**
+ * The lighting theme to use for a table. Each table has its own standard colours:
+ * with the standard theme picked, a table other than the first uses its own palette,
+ * and any unlocked theme the player picks still applies on every table.
+ */
+export function activeTheme(s: Pick<Settings, 'theme' | 'table'>): Theme {
+  const picked = THEMES.find((x) => x.id === s.theme) ?? THEMES[0];
+  const table = isTableId(s.table) ? TABLES[s.table] : TABLES.galactic;
+  if (picked.id !== 'nebula' || table.id === 'galactic') return picked;
+  return { ...picked, ...table.palette };
+}
 
 // ---------------------------------------------------------------------------
 // Achievements

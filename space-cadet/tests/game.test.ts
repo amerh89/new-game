@@ -1,8 +1,9 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Game, SCORE, type GameEvent } from '../src/game/game';
 import { Autopilot } from '../src/game/autopilot';
 import { MISSIONS, RANKS, type GoalKind } from '../src/game/missions';
-import { BLACK_HOLE, PLUNGER } from '../src/table/layout';
+import { BLACK_HOLE, BUMPERS, PLUNGER, selectTable } from '../src/table/layout';
+import { TABLE_IDS } from '../src/table/tables';
 import type { Ball } from '../src/physics/world';
 
 type Internals = {
@@ -51,7 +52,10 @@ function finishMission(g: Game) {
   });
 }
 
-describe('game rules', () => {
+describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
+  beforeAll(() => selectTable(table));
+  afterAll(() => selectTable('galactic'));
+
   it('starts with 3 balls, a ball on the plunger and rank Cadet', () => {
     const g = new Game({ mode: 'classic', seed: 1 });
     g.start();
@@ -77,7 +81,9 @@ describe('game rules', () => {
     const before = g.score;
     g.playfieldMult = 3;
     const b = g.world.balls[0];
-    g.world.placeBall(b, 25, 70);
+    // straight up into the lowest pop bumper of this table
+    const bumper = BUMPERS[2];
+    g.world.placeBall(b, bumper.x, bumper.y - bumper.r - 3);
     b.vx = 0;
     b.vy = 120;
     let hits = 0;
@@ -150,7 +156,7 @@ describe('game rules', () => {
       run(g, 0.1);
     }
     expect(g.rank).toBe(RANKS.length - 1);
-    expect(RANKS[g.rank]).toBe('Fleet Admiral');
+    expect(RANKS[g.rank]).toBe(table === 'abyss' ? 'Trench Master' : 'Fleet Admiral');
     expect(g.missionLoop).toBe(1);
     expect(g.summary().campaignComplete).toBe(true);
   });
