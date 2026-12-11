@@ -62,6 +62,13 @@ export function targetPixelRatio(quality: Quality, dynamicScale: number, deviceR
   return Math.min(deviceRatio, PRESETS[quality].pixelRatio) * dynamicScale;
 }
 
+/** brightness of the lamps under the side plastics (general illumination) */
+const GI_LEVEL = 27;
+/** how much the playfield artwork glows by itself */
+const PLAYFIELD_GLOW = 0.8;
+/** how much an unlit insert lamp still shows its colour */
+const INSERT_OFF = 0.12;
+
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null },
@@ -197,7 +204,7 @@ export class TableView {
     this.pmrem = new THREE.PMREMGenerator(renderer);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.3;
+    renderer.toneMappingExposure = 1.4;
     renderer.shadowMap.type = THREE.PCFShadowMap;
     this.root.add(this.table);
     this.table.rotation.x = TILT;
@@ -249,7 +256,7 @@ export class TableView {
 
   private buildLights() {
     // arcade room: warm overhead light, dark floor bounce
-    this.hemi = new THREE.HemisphereLight(0xfff0dc, 0x140e0a, 0.4);
+    this.hemi = new THREE.HemisphereLight(0xfff0dc, 0x140e0a, 0.65);
     this.scene.add(this.hemi);
     const key = new THREE.DirectionalLight(0xfff4e6, 2.1);
     key.position.set(-14, 95, 30);
@@ -274,7 +281,7 @@ export class TableView {
     // GI: warm incandescent bulbs hidden under the side plastics and the top arch
     const positions: [number, number, number][] = [[-1, 30, 12], [55, 30, 12], [-1, 80, 12], [55, 80, 12], [25, 118, 16]];
     for (const p of positions) {
-      const l = new THREE.PointLight(0xffd7a0, 21, 52, 1.5);
+      const l = new THREE.PointLight(0xffd7a0, GI_LEVEL, 60, 1.5);
       tp(p[0], p[1], p[2], l.position);
       this.table.add(l);
       this.themeLights.push(l);
@@ -367,6 +374,9 @@ export class TableView {
     this.playfieldMat = this.phys({
       map, roughness: 0.6, roughnessMap: rough, metalness: 0, clearcoat: 0.5, clearcoatRoughness: 0.1,
       envMapIntensity: 0.35,
+      // the artwork glows a little by itself, like a playfield lit from all around,
+      // so the dark themes don't sink into black away from the lights
+      emissive: new THREE.Color(0xffffff), emissiveMap: map, emissiveIntensity: PLAYFIELD_GLOW,
     });
     const pf = new THREE.Mesh(geo, this.playfieldMat);
     pf.receiveShadow = true;
@@ -600,17 +610,17 @@ export class TableView {
       skirt.position.y = 0.55;
       const bodyMat = this.phys({
         color, roughness: 0.1, metalness: 0, transparent: true, opacity: 0.62, side: THREE.DoubleSide,
-        emissive: new THREE.Color(color), emissiveIntensity: 0.2, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false,
+        emissive: new THREE.Color(color), emissiveIntensity: 0.45, clearcoat: 1, clearcoatRoughness: 0.05, depthWrite: false,
       });
       const body = new THREE.Mesh(bodyGeo, bodyMat);
       body.position.y = 1.3;
       // the lamp inside the body, seen through the coloured plastic
-      const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.5) });
+      const lampMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(0.9) });
       this.disposables.push(lampMat);
       const lamp = new THREE.Mesh(lampGeo, lampMat);
       lamp.position.y = 1.25;
       const capTex = canvasTexture(drawBumperCap(color), true, 8);
-      const capMat = this.phys({ map: capTex, emissive: new THREE.Color(0xffffff), emissiveMap: capTex, emissiveIntensity: 0.3, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06 });
+      const capMat = this.phys({ map: capTex, emissive: new THREE.Color(0xffffff), emissiveMap: capTex, emissiveIntensity: 0.6, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06 });
       const cap = new THREE.Mesh(capGeo, capMat);
       cap.position.y = 2.05;
       const ring = new THREE.Mesh(ringGeo, metal);
@@ -736,7 +746,7 @@ export class TableView {
   private buildTargets() {
     const dropGeo = new THREE.BoxGeometry(3.0, 2.3, 0.5);
     DROPS.forEach((d) => {
-      const face = this.phys({ color: currentTable.colors.drop, emissive: new THREE.Color(currentTable.colors.drop), emissiveIntensity: 0.12, roughness: 0.3, clearcoat: 0.8 });
+      const face = this.phys({ color: currentTable.colors.drop, emissive: new THREE.Color(currentTable.colors.drop), emissiveIntensity: 0.3, roughness: 0.3, clearcoat: 0.8 });
       const side = this.std({ color: 0x2a2a30, roughness: 0.5 });
       const m = new THREE.Mesh(dropGeo, [side, side, side, side, face, face]);
       tp(d.cx, d.cy, 1.15, m.position);
@@ -1490,14 +1500,14 @@ export class TableView {
     // bumpers
     this.bumpers.forEach((b, i) => {
       const fl = game.bumperFlash[i];
-      b.capMat.emissiveIntensity = 0.3 + fl * 3.5;
-      b.body.emissiveIntensity = 0.2 + fl * 2.5;
-      b.lamp.color.copy(b.color).multiplyScalar(0.5 + fl * 4);
+      b.capMat.emissiveIntensity = 0.6 + fl * 3.5;
+      b.body.emissiveIntensity = 0.45 + fl * 2.5;
+      b.lamp.color.copy(b.color).multiplyScalar(0.9 + fl * 4);
       b.skirt.position.y = 0.55 - fl * 0.3;
       b.cap.position.y = 2.05 - fl * 0.2;
       b.ring.position.y = 0.95 - fl * 0.5;
     });
-    this.slingMats.forEach((m, i) => (m.emissiveIntensity = 0.15 + game.slingFlash[i] * 3));
+    this.slingMats.forEach((m, i) => (m.emissiveIntensity = 0.35 + game.slingFlash[i] * 3));
     this.slingRubbers.forEach((r, i) => {
       const k = game.slingFlash[i];
       r.position.copy(r.userData.base).addScaledVector(r.userData.normal, k * 0.6);
@@ -1512,15 +1522,15 @@ export class TableView {
     });
     this.missionTargets.forEach((mt, i) => {
       const fl = game.targetFlash[`missionT${i}`] ?? 0;
-      mt.mat.emissiveIntensity = (game.missionReady && !game.mission ? 0.5 + 0.4 * Math.sin(t * 6 + i * Math.PI) : 0.12) + fl * 3;
+      mt.mat.emissiveIntensity = (game.missionReady && !game.mission ? 0.5 + 0.4 * Math.sin(t * 6 + i * Math.PI) : 0.3) + fl * 3;
       mt.mesh.position.z = tp(0, MISSION_TARGETS[i].cy + fl * 0.25).z;
     });
     this.standupMats.forEach((m, i) => {
       const fl = game.targetFlash[`standup${i}`] ?? 0;
-      m.emissiveIntensity = (game.standups[i] ? 1.1 : 0.12) + fl * 3;
+      m.emissiveIntensity = (game.standups[i] ? 1.3 : 0.3) + fl * 3;
       this.standups[i].position.x = tp(STANDUPS[i].cx, 0).x - fl * 0.25;
     });
-    this.satMat.emissiveIntensity = 0.15 + (game.targetFlash['satellite'] ?? 0) * 4;
+    this.satMat.emissiveIntensity = 0.35 + (game.targetFlash['satellite'] ?? 0) * 4;
     this.spinner.rotation.x = game.spinner.angle;
     this.gate.rotation.x = -game.gateAngle;
     this.orbitGate.rotation.x = game.orbitGateAngle;
@@ -1544,7 +1554,8 @@ export class TableView {
     const c = new THREE.Color();
     for (const [id, im] of this.insertMeshes) {
       const k = L[id] ?? 0;
-      c.copy(im.color).multiplyScalar(k * 2.4 + 0.02);
+      // unlit inserts still show their coloured plastic; lit ones glow hard
+      c.copy(im.color).multiplyScalar(k * 2.8 + INSERT_OFF);
       im.mesh.setColorAt(im.index, c);
     }
     for (const m of this.insertInstanced) if (m.instanceColor) m.instanceColor.needsUpdate = true;
@@ -1555,7 +1566,7 @@ export class TableView {
     this.rampLedMats.forEach((m, i) => {
       const id = i < 2 ? 'rampL' : 'rampR';
       const lit = game.jackpotsLit[id as 'rampL'] || (L[id === 'rampL' ? 'arrowRampL' : 'arrowRampR'] ?? 0) > 0.5;
-      m.color.copy(this.rampColors[i < 2 ? 0 : 1]).multiplyScalar(0.12 + game.rampFlash[id as 'rampL'] * 5 + (lit ? 1.6 : 0));
+      m.color.copy(this.rampColors[i < 2 ? 0 : 1]).multiplyScalar(0.35 + game.rampFlash[id as 'rampL'] * 5 + (lit ? 1.8 : 0));
     });
     if (this.wormholeGlow) {
       const lit = game.jackpotsLit.rampR || (L['arrowRampR'] ?? 0) > 0.5;
@@ -1573,7 +1584,7 @@ export class TableView {
       // GI flickers off on tilt; during multiball it pulses with the theme colour
       l.color.set(0xffd7a0);
       if (game.multiball) l.color.lerp(this.tmpColor.set(i % 2 ? this.theme.primary : this.theme.accent), 0.35 + 0.25 * Math.sin(t * 6 + i));
-      l.intensity = (game.tilted ? 2 : 21) * (1 + game.promotionGlow * 0.4);
+      l.intensity = (game.tilted ? 2 : GI_LEVEL) * (1 + game.promotionGlow * 0.4);
     });
     this.flashLight.intensity *= Math.exp(-rdt * 9);
 
@@ -1609,9 +1620,9 @@ export class TableView {
       u.slowmo.value = this.slowmoAmt;
       u.flash.value = this.flash;
       u.flashColor.value.copy(this.flashColor);
-      u.vignette.value = 0.55;
+      u.vignette.value = 0.3;
     }
-    if (this.bloom) this.bloom.strength = 0.2 + this.flash * 0.6 + (game.multiball ? 0.08 : 0);
+    if (this.bloom) this.bloom.strength = 0.28 + this.flash * 0.6 + (game.multiball ? 0.08 : 0);
   }
 
   render() {
