@@ -1296,6 +1296,29 @@ export function drawStripes(): HTMLCanvasElement {
   return c;
 }
 
+/** soft glowing chevrons for a ramp's light lane: they point along the ramp (+u) */
+export function drawChevrons(): HTMLCanvasElement {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 128, 64);
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  // a wide dim stroke under a narrow bright one reads as a glowing light
+  for (const [w, col] of [[22, '#555'], [11, '#fff']] as const) {
+    g.strokeStyle = col;
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(40, 8);
+    g.lineTo(84, 32);
+    g.lineTo(40, 56);
+    g.stroke();
+  }
+  return c;
+}
+
 export function drawSky(theme: Theme): HTMLCanvasElement {
   // a dark arcade: carpet below, ceiling above, out-of-focus lights of other machines in between
   const W = 2048, H = 1024;

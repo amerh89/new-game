@@ -14,7 +14,7 @@ import { BALL_RADIUS, type Ball } from '../physics/world';
 import type { Game, GameEvent } from '../game/game';
 import { THEMES, BALL_SKINS, type Quality, type CameraMode, type Theme, type BallSkin } from '../game/profile';
 import {
-  drawPlayfield, canvasTexture, drawBackglass, drawApron, drawBumperCap, drawStripes, drawSky,
+  drawPlayfield, canvasTexture, drawBackglass, drawApron, drawBumperCap, drawStripes, drawChevrons, drawSky,
   drawRoughness, drawWood, drawBrushed, drawGlassSheen, PF, PF_W, PF_H,
 } from './textures';
 import { Particles, Rings, Popups } from './particles';
@@ -160,6 +160,8 @@ export class TableView {
   private insertInstanced: THREE.InstancedMesh[] = [];
   private rampLedTex: THREE.Texture[] = [];
   private rampLedMats: THREE.MeshBasicMaterial[] = [];
+  /** glowing chevron lanes laid flat on each ramp floor: the lit-ramp signal seen from above */
+  private rampLanes: { id: 'rampL' | 'rampR'; mat: THREE.MeshBasicMaterial; tex: THREE.Texture }[] = [];
   private wormholeGlow?: THREE.MeshBasicMaterial;
   private holeMat!: THREE.ShaderMaterial;
   private holeBeam!: THREE.Mesh;
@@ -811,6 +813,7 @@ export class TableView {
     // satin steel: reads as a rail, not a white neon line
     const chrome = this.std({ color: 0x8e97a6, metalness: 1, roughness: 0.38, envMapIntensity: 0.55 });
     const stripes = drawStripes();
+    const chevrons = drawChevrons();
     for (const r of RAMPS) {
       const color = new THREE.Color(r.color);
       // include the lead-in before the entry line
@@ -892,6 +895,40 @@ export class TableView {
         led.renderOrder = 3;
         led.userData.ramp = r.id;
         this.table.add(led);
+      }
+      // light lane: chevrons on the floor itself, facing the camera, so a lit ramp is
+      // obvious from the usual high viewpoint (the edge strips are seen almost side-on)
+      {
+        const lh = r.width / 2 - 0.35;
+        const LL = offsetPath(pts, lh), LR = offsetPath(pts, -lh);
+        const lp: number[] = [], luv: number[] = [], li: number[] = [];
+        let ls = 0;
+        for (let i = 0; i < n; i++) {
+          if (i) ls += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+          const h = pts[i].h + 0.05;
+          const a = tp(LL[i][0], LL[i][1], h), b = tp(LR[i][0], LR[i][1], h);
+          lp.push(a.x, a.y, a.z, b.x, b.y, b.z);
+          luv.push(ls / 3.2, 0, ls / 3.2, 1);
+          if (i < n - 1) {
+            const k = i * 2;
+            li.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+          }
+        }
+        const lg = new THREE.BufferGeometry();
+        lg.setAttribute('position', new THREE.Float32BufferAttribute(lp, 3));
+        lg.setAttribute('uv', new THREE.Float32BufferAttribute(luv, 2));
+        lg.setIndex(li);
+        const ltex = new THREE.CanvasTexture(chevrons);
+        ltex.wrapS = THREE.RepeatWrapping;
+        ltex.colorSpace = THREE.SRGBColorSpace;
+        const lmat = new THREE.MeshBasicMaterial({
+          color: color.clone().multiplyScalar(0.12), map: ltex, transparent: true,
+          blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+        });
+        const lane = new THREE.Mesh(lg, lmat);
+        lane.renderOrder = 3;
+        this.table.add(lane);
+        this.rampLanes.push({ id: r.id as 'rampL' | 'rampR', mat: lmat, tex: ltex });
       }
       // support posts
       const postMat = this.std({ color: 0x5c626b, metalness: 0.9, roughness: 0.45 });
@@ -1221,6 +1258,7 @@ export class TableView {
     this.insertInstanced = [];
     this.rampLedTex = [];
     this.rampLedMats = [];
+    this.rampLanes = [];
     this.themeLights = [];
     this.rings = new Rings(18);
     this.popups = new Popups(10);
@@ -1575,6 +1613,13 @@ export class TableView {
       const lit = rampLit(id);
       m.color.copy(this.rampColors[i < 2 ? 0 : 1]).multiplyScalar(0.35 + game.rampFlash[id] * 5 + (lit ? 2.2 * pulse : 0));
     });
+    for (const lane of this.rampLanes) {
+      const lit = rampLit(lane.id);
+      lane.tex.offset.x -= rdt * (game.multiball ? 2.4 : lit ? 1.6 : 0.4);
+      // unlit: barely there; lit: bright pulsing chevrons; a shot flashes the whole lane
+      const k = lit ? 1.5 + 1.1 * pulse : 0.12;
+      lane.mat.color.copy(this.rampColors[lane.id === 'rampL' ? 0 : 1]).multiplyScalar(k + game.rampFlash[lane.id] * 3);
+    }
     if (this.wormholeGlow) {
       const lit = rampLit('rampR');
       this.wormholeGlow.color.copy(this.rampColors[1]).multiplyScalar(0.55 + game.rampFlash.rampR * 6 + (lit ? 1.6 * pulse : 0));
