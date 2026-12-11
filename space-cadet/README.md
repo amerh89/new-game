@@ -56,7 +56,9 @@ Touch input is tracked per finger, so both flippers work at the same time. Every
 - **Three pop bumpers**, **slingshots**, the **Asteroid Field** drop-target bank, the **Target Practice** standups and the **Satellite** target.
 - **NAV lanes** (top): light all three to raise the playfield multiplier up to 5×. The flippers rotate the lit lanes. Plunge into the flashing lane for a **skill shot**.
 - **Ball save** after each launch, a **kickback** in the left outlane (armed by clearing the Asteroid Field), and **extra balls**.
-- **Multiball:** make both ramps to light lock, then lock two balls in the Black Hole. Ramps then score jackpots, and the Black Hole scores a super jackpot.
+- **Multiball:** make both ramps to light lock, then lock two balls in the Black Hole for a 3-ball multiball. Ramps score jackpots, and the Black Hole then scores a super jackpot. The first super jackpot of each multiball also **adds a ball** (up to 4 on the table).
+- **Meteor Storm** (Feeding Frenzy on Midnight Trench): clear the drop-target bank twice for a 2-ball multiball. Bumpers and slingshots score 5×, and every hit grows a pot that you collect by shooting the Black Hole (the Trench).
+- When any multiball ends, the screen shows how many points it made.
 - **Tilt:** nudging fills a tilt meter. After two warnings the table tilts: flippers go dead and the end-of-ball bonus is lost.
 
 ## Second table: Midnight Trench
@@ -177,7 +179,7 @@ scripts/                headless physics tools (e.g. npx tsx scripts/sim.ts shot
 
 ## Quality assurance
 
-`npm test` runs 54 tests. The physics and rules tests run once on each table. They check:
+`npm test` runs 58 tests. The physics and rules tests run once on each table. They check:
 
 - **No tunnelling.** 60 random games with random flipper play, plus balls fired at top speed in 24 directions from 8 starting points. The ball never crosses a wall and never leaves the table.
 - **Flippers.** A flipper swinging at full speed never lets a ball through. Flipper shots reach the upper playfield.

@@ -72,7 +72,14 @@ export const SCORE = {
   bumperLevel: 50_000,
   hurryStart: 500_000,
   hurryMin: 100_000,
+  frenzyPerBumper: 25_000,
+  frenzyPerSling: 10_000,
 };
+
+/** drop-target bank clears needed to start the frenzy multiball */
+const FRENZY_BANKS = 2;
+/** bumper and slingshot scoring during the frenzy multiball */
+const FRENZY_MULT = 5;
 
 /** bumper hits per bumper level */
 const BUMPER_LEVEL_HITS = 12;
@@ -150,6 +157,17 @@ export class Game {
   lockLit = false;
   locks = 0;
   multiball = false;
+  /** which multiball is running: 'jackpot' (locks and missions) or 'frenzy' (drop-target banks) */
+  multiballKind: 'jackpot' | 'frenzy' | null = null;
+  /** points scored since the current multiball started, shown when it ends */
+  multiballScore = 0;
+  multiballTitle = '';
+  /** the super jackpot adds one more ball, once per multiball */
+  addABallUsed = false;
+  /** drop-target banks cleared toward the next frenzy multiball */
+  frenzyBanks = 0;
+  /** frenzy jackpot: grows with every pop bumper and slingshot hit, collected at the hole */
+  frenzyPot = 0;
   jackpotsLit = { rampL: false, rampR: false };
   superJackpotLit = false;
   ballSaveTime = 0;
@@ -407,6 +425,7 @@ export class Game {
     if (this.tilted || this.phase !== 'playing') return 0;
     const amount = Math.round(base * this.playfieldMult * (this.multiball ? 2 : 1));
     this.score += amount;
+    if (this.multiball) this.multiballScore += amount;
     if (amount >= 1000) this.emit({ type: 'score', amount, x, y, label });
     if (!this.replayAwarded && this.opts.mode !== 'endless' && this.score >= 5_000_000) {
       this.replayAwarded = true;
@@ -487,7 +506,8 @@ export class Game {
         this.bumperFlash[i] = 1;
         this.gs.bumpers++;
         this.bonusCounts.bumpers++;
-        this.addScore(SCORE.bumper * (1 + this.bumperLevel) * (this.opts.daily?.modifier.bumperMult ?? 1), (c as { x: number }).x, (c as { y: number }).y);
+        this.addScore(SCORE.bumper * (1 + this.bumperLevel) * (this.opts.daily?.modifier.bumperMult ?? 1) * this.frenzyMult(), (c as { x: number }).x, (c as { y: number }).y);
+        this.growFrenzyPot(SCORE.frenzyPerBumper);
         if (!this.tilted && ++this.bumperLevelHits >= BUMPER_LEVEL_HITS) {
           this.bumperLevelHits = 0;
           if (this.bumperLevel < 5) this.bumperLevel++;
@@ -507,7 +527,8 @@ export class Game {
           const i = c.id === 'slingL' ? 0 : 1;
           this.slingFlash[i] = 1;
           this.gs.slings++;
-          this.addScore(SCORE.sling, b.x, b.y);
+          this.addScore(SCORE.sling * this.frenzyMult(), b.x, b.y);
+          this.growFrenzyPot(SCORE.frenzyPerSling);
           this.emit({ type: 'sfx', name: 'sling', x: pan });
           this.emit({ type: 'fx', kind: 'sling', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, color: '#ff3df2' });
           this.missionEvent('sling');
@@ -602,6 +623,15 @@ export class Game {
       this.emit({ type: 'sfx', name: 'laneComplete' });
       this.emit({ type: 'fx', kind: 'shockwave', x: 46, y: 43, color: '#ff7a2f' });
       this.dropResetTimer = 1.6;
+      if (!this.multiball) {
+        if (++this.frenzyBanks >= FRENZY_BANKS) {
+          this.frenzyBanks = 0;
+          this.startFrenzy();
+        } else {
+          const left = FRENZY_BANKS - this.frenzyBanks;
+          this.emit({ type: 'message', text: TEXT.dropBank, sub: `${left} MORE FOR ${TEXT.frenzy}`, time: 1.6, color: '#ff7a2f' });
+        }
+      }
       this.missionEvent('dropBank');
     }
   }
@@ -827,6 +857,26 @@ export class Game {
       this.slowmo(1.2);
       this.jackpotsLit = { rampL: true, rampR: true };
       hold = 2;
+      if (!this.addABallUsed && this.ballsInPlay + this.autoLaunchQueue < 4) {
+        this.addABallUsed = true;
+        this.autoLaunchQueue++;
+        this.autoLaunchTimer = Math.max(this.autoLaunchTimer, 1.6);
+        this.ballSaveTime = Math.max(this.ballSaveTime, 8);
+        this.emit({ type: 'message', text: 'ADD-A-BALL', sub: 'ONE MORE BALL JOINS THE MULTIBALL', time: 2.2, color: '#5affc8', priority: 2 });
+        this.emit({ type: 'voice', text: 'Add a ball!' });
+      }
+    }
+    if (this.multiballKind === 'frenzy' && this.frenzyPot > 0) {
+      const got = this.addScore(this.frenzyPot, BLACK_HOLE.x, BLACK_HOLE.y, 'FRENZY JACKPOT');
+      this.frenzyPot = 0;
+      this.gs.jackpots++;
+      this.emit({ type: 'message', text: 'FRENZY JACKPOT', sub: got.toLocaleString('en-US'), time: 2.4, color: '#ff9a2e', priority: 3 });
+      this.emit({ type: 'sfx', name: 'jackpot' });
+      this.emit({ type: 'voice', text: 'Jackpot!' });
+      this.emit({ type: 'fx', kind: 'jackpot', x: BLACK_HOLE.x, y: BLACK_HOLE.y, color: '#ff9a2e' });
+      this.lightShow('flash', '#ff9a2e', 1.2);
+      this.missionEvent('jackpot');
+      hold = Math.max(hold, 1.8);
     }
     if (this.hurry > 0) {
       const got = this.addScore(this.hurry, BLACK_HOLE.x, BLACK_HOLE.y, 'HURRY-UP');
@@ -1003,25 +1053,57 @@ export class Game {
   // multiball
   // -------------------------------------------------------------------------
 
-  startMultiball(total: number, title: string) {
+  startMultiball(total: number, title: string, kind: 'jackpot' | 'frenzy' = 'jackpot') {
     const extra = Math.max(0, total - this.ballsInPlay - this.autoLaunchQueue);
     this.multiball = true;
+    this.multiballKind = kind;
+    this.multiballScore = 0;
+    this.multiballTitle = title;
+    this.addABallUsed = false;
+    this.frenzyPot = 0;
     this.gs.multiballs++;
-    this.jackpotsLit = { rampL: true, rampR: true };
+    this.jackpotsLit = kind === 'jackpot' ? { rampL: true, rampR: true } : { rampL: false, rampR: false };
     this.superJackpotLit = false;
     this.lockLit = false;
     this.autoLaunchQueue += extra;
     this.autoLaunchTimer = 0.9;
     this.ballSaveTime = Math.max(this.ballSaveTime, 15);
-    this.emit({ type: 'message', text: title, sub: 'JACKPOTS LIT ON BOTH RAMPS', time: 3, color: '#ff3df2', priority: 3 });
-    this.emit({ type: 'voice', text: 'Multiball!' });
+    if (kind === 'frenzy') {
+      this.emit({ type: 'message', text: title, sub: TEXT.frenzySub, time: 3, color: '#ff9a2e', priority: 3 });
+      this.emit({ type: 'voice', text: TEXT.voiceFrenzy });
+      this.lightShow('radial', '#ff9a2e', 1.5);
+    } else {
+      this.emit({ type: 'message', text: title, sub: 'JACKPOTS LIT ON BOTH RAMPS', time: 3, color: '#ff3df2', priority: 3 });
+      this.emit({ type: 'voice', text: 'Multiball!' });
+    }
     this.emit({ type: 'sfx', name: 'multiball' });
     this.slowmo(0.8);
     this.emit({ type: 'music', intensity: 3 });
   }
 
+  /** clearing the drop-target bank twice starts a 2-ball frenzy: bumpers and slings score 5x */
+  private startFrenzy() {
+    this.startMultiball(2, TEXT.frenzy, 'frenzy');
+  }
+
+  frenzyMult() {
+    return this.multiballKind === 'frenzy' ? FRENZY_MULT : 1;
+  }
+
+  private growFrenzyPot(amount: number) {
+    if (this.multiballKind !== 'frenzy' || this.tilted) return;
+    this.frenzyPot += amount;
+  }
+
   private endMultiball() {
+    const title = this.multiballTitle || 'MULTIBALL';
+    if (this.multiballScore > 0 && this.phase === 'playing') {
+      this.emit({ type: 'message', text: `${title} TOTAL`, sub: this.multiballScore.toLocaleString('en-US'), time: 2.6, color: '#ffcf3a', priority: 2 });
+    }
     this.multiball = false;
+    this.multiballKind = null;
+    this.multiballScore = 0;
+    this.frenzyPot = 0;
     this.jackpotsLit = { rampL: false, rampR: false };
     this.superJackpotLit = false;
     this.emit({ type: 'music', intensity: this.musicIntensity() });
@@ -1117,6 +1199,7 @@ export class Game {
   gameOver() {
     this.phase = 'gameOver';
     this.multiball = false;
+    this.multiballKind = null;
     this.t.flipL.pressed = this.t.flipR.pressed = false;
     this.emit({ type: 'music', intensity: 0 });
     this.emit({ type: 'sfx', name: 'gameOver' });
@@ -1388,7 +1471,7 @@ export class Game {
     L.arrowRampL = wantL ? fast : Math.max(0.12, this.rampFlash.rampL);
     L.arrowRampR = wantR ? fast : Math.max(0.12, this.rampFlash.rampR);
     L.arrowOrbit = missionKinds.has('orbit') ? fast : 0.12;
-    const holeLit = (this.missionReady && !this.mission) || missionKinds.has('blackHole') || this.lockLit || this.extraBallLit || this.superJackpotLit || this.hurry > 0;
+    const holeLit = (this.missionReady && !this.mission) || missionKinds.has('blackHole') || this.lockLit || this.extraBallLit || this.superJackpotLit || this.hurry > 0 || this.frenzyPot > 0;
     L.arrowHole = this.hurry > 0 ? fast : holeLit ? blink : 0.1;
     // chevrons chase toward a lit shot
     const chase = (id: string, lit: boolean) => {
@@ -1408,13 +1491,14 @@ export class Game {
     }
     // asteroid belt: chases up after each hit in the right bumper pair, shows the bumper level otherwise
     const beltHit = Math.max(this.bumperFlash[3] ?? 0, this.bumperFlash[4] ?? 0);
-    for (let i = 0; i < 7; i++) L[`belt${i}`] = beltHit > 0.1 ? (Math.floor(time * 16) % 7 === i ? 1 : 0.3) : i < this.bumperLevel + 1 ? 0.8 : 0.1;
+    const frenzy = this.multiballKind === 'frenzy';
+    for (let i = 0; i < 7; i++) L[`belt${i}`] = frenzy || beltHit > 0.1 ? (Math.floor(time * 16) % 7 === i ? 1 : 0.3) : i < this.bumperLevel + 1 ? 0.8 : 0.1;
     L.arrowBelt = missionKinds.has('bumper') ? fast : 0.12 + beltHit;
     for (let i = 0; i < 5; i++) L[`bonusX${i}`] = this.bonusMult >= i + 2 ? 1 : 0.1;
     L.lock0 = this.locks >= 1 ? 1 : this.lockLit ? blink : 0.08;
     L.lock1 = this.locks >= 2 ? 1 : this.lockLit && this.locks === 1 ? blink : 0.08;
     L.extraBall = this.extraBallLit ? blink : 0.08;
-    L.jackpot = this.superJackpotLit ? fast : this.multiball ? slow : 0.08;
+    L.jackpot = this.superJackpotLit || this.frenzyPot > 0 ? fast : this.multiball ? slow : 0.08;
     L.kickback = this.kickbackLit ? 1 : 0.08;
     for (let i = 0; i < 3; i++) {
       L[`lane${i}`] = this.lanes[i] ? 1 : this.skillTimer > 0 || (!this.ballInPlay && i === this.skillLane) ? (i === this.skillLane ? fast : 0.1) : 0.12;
