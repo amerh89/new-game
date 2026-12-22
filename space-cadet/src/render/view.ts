@@ -983,8 +983,27 @@ export class TableView {
   private buildTargets() {
     const dw = Math.hypot(DROPS[0].b[0] - DROPS[0].a[0], DROPS[0].b[1] - DROPS[0].a[1]) - 0.1;
     const dropGeo = new THREE.BoxGeometry(dw, 2.3, 0.5);
-    DROPS.forEach((d) => {
+    DROPS.forEach((d, i) => {
+      const letter = currentTable.bankLetters?.drops[i];
       const face = this.phys({ color: currentTable.colors.drop, emissive: new THREE.Color(currentTable.colors.drop), emissiveIntensity: 0.3, roughness: 0.3, clearcoat: 0.8 });
+      if (letter) {
+        // a big letter printed on the target face (F-U-E-L on Hyperdrive)
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 96;
+        const g = c.getContext('2d')!;
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, 128, 96);
+        g.font = "900 82px Orbitron, 'Segoe UI', sans-serif";
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = '#10141c';
+        g.fillText(letter, 64, 52);
+        const tex = canvasTexture(c, true, 4);
+        this.disposables.push(tex);
+        face.map = tex;
+        face.emissiveMap = tex;
+      }
       const side = this.std({ color: 0x2a2a30, roughness: 0.5 });
       const m = new THREE.Mesh(dropGeo, [side, side, side, side, face, face]);
       tp(d.cx, d.cy, 1.15, m.position);

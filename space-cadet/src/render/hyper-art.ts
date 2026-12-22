@@ -6,7 +6,7 @@
  */
 import {
   RANK_NAMES, RANK_Y, BLACK_HOLE, LANE_X, DROPS, STANDUPS, SATELLITE, MISSION_TARGETS, BUMPERS, RAMPS, TEXT,
-  SCOOP, PLUNGER, inserts, currentTable,
+  SCOOP, PLUNGER, currentTable,
 } from '../table/layout';
 import type { Theme } from '../game/profile';
 import { PF, PF_W, PF_H, rand, hexToRgba, mixHex, paintInserts, paintWallShadows, makeLettering } from './textures';
@@ -212,7 +212,7 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
   // outer orbit: cyan, up the left and around the top (inside the orbit lane)
   {
     const pts = arcPts(27, 86, 24.2, 178, 12, 40);
-    glowStroke(g, line([[2.9, 50], [2.9, 86], ...pts]), CYAN, w * 0.4, 0.6, dash);
+    glowStroke(g, line([[2.9, currentTable.bankLetters ? 69 : 50], [2.9, 86], ...pts]), CYAN, w * 0.4, 0.6, dash);
     const e = pts[pts.length - 1];
     arrowHead(e[0], e[1], -Math.PI / 2 - 0.25, CYAN);
   }
@@ -263,27 +263,22 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
   // A-B-C skill rollovers
   ['A', 'B', 'C'].forEach((l, i) => text(l, LANE_X[i], 96.4, 1.25, ORANGE, 0, 'center', 800));
   ['2X', '3X', '4X', '5X'].forEach((l, i) => text(l, 19.8 + i * 3.5, 87.4, 0.6, YELLOW, 0, 'center', 600, false));
-  // W-A-R-P and F-U-E-L printed on the target lights, like real insert lenses
+  // W-A-R-P glows in the orbit lane beside its targets (W at the bottom);
+  // F-U-E-L is printed on the drop target faces themselves (see view.ts)
   const letters = currentTable.bankLetters;
   if (letters) {
-    const onLight = (id: string, l: string) => {
-      const ins = inserts.find((n) => n.id === id);
-      if (!ins || !l) return;
-      g.save();
-      g.translate(X(ins.x), Y(ins.y));
-      g.font = `900 ${1.25 * S}px Orbitron, 'Segoe UI', sans-serif`;
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.lineJoin = 'round';
-      g.lineWidth = S * 0.16;
-      g.strokeStyle = 'rgba(255,255,255,0.9)';
-      g.strokeText(l, 0, S * 0.05);
-      g.fillStyle = '#081426';
-      g.fillText(l, 0, S * 0.05);
-      g.restore();
-    };
-    STANDUPS.forEach((_, i) => onLight(`standupL${i}`, letters.standups[i] ?? ''));
-    DROPS.forEach((_, i) => onLight(`dropL${i}`, letters.drops[i] ?? ''));
+    STANDUPS.forEach((st, i) => {
+      const l = letters.standups[i];
+      if (!l) return;
+      const gl = g.createRadialGradient(X(2.85), Y(st.cy), 0, X(2.85), Y(st.cy), 2.2 * S);
+      gl.addColorStop(0, hexToRgba(YELLOW, 0.35));
+      gl.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = gl;
+      g.fillRect(X(2.85) - 2.2 * S, Y(st.cy) - 2.2 * S, 4.4 * S, 4.4 * S);
+      g.globalCompositeOperation = 'source-over';
+      text(l, 2.85, st.cy, 2.0, YELLOW, 0, 'center', 900);
+    });
   }
   text(TEXT.dropBank, 41.6, (DROPS[0].cy + DROPS[DROPS.length - 1].cy) / 2, 0.6, ORANGE, Math.PI / 2 - 0.15, 'center', 600, false);
   text(TEXT.standupBank, 10.9, (STANDUPS[0].cy + STANDUPS[STANDUPS.length - 1].cy) / 2, 0.55, YELLOW, -Math.PI / 2, 'center', 600, false);
