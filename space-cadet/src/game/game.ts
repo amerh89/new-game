@@ -2,7 +2,7 @@
  * Game rules: scoring, missions, ranks, multiball, ball save, tilt, modes.
  * Pure logic on top of the physics world — no DOM, so it is unit-testable.
  */
-import { buildTable, RAMPS, PLUNGER, BLACK_HOLE, LANE_X, BUMPERS, STANDUPS, DROPS, inserts, TEXT, type TableHandles } from '../table/layout';
+import { buildTable, RAMPS, PLUNGER, BLACK_HOLE, LANE_X, BUMPERS, STANDUPS, DROPS, SCOOP, inserts, TEXT, type TableHandles } from '../table/layout';
 import { BALL_RADIUS, type Ball, type Collider, type SensorEvent, type HitEvent, type FlipperHitEvent } from '../physics/world';
 import {
   MISSIONS, RANKS, applyGoal, missionDone, goalDone, goalTarget,
@@ -168,9 +168,9 @@ export class Game {
 
   // table state
   lanes = [false, false, false];
-  drops = [false, false, false]; // true = down
+  drops = DROPS.map(() => false); // true = down
   dropResetTimer = 0;
-  standups = [false, false, false];
+  standups = STANDUPS.map(() => false);
   kickbackLit = true;
   kickbackCooldown = 0;
   rampsSinceLock = { rampL: false, rampR: false };
@@ -208,6 +208,12 @@ export class Game {
   holeBall: Ball | null = null;
   holeTimer = 0;
   holeAnim = 0;
+  /** the ball sitting in the mystery scoop (tables that have one) */
+  scoopBall: Ball | null = null;
+  scoopTimer = 0;
+  scoopFlash = 0;
+  /** mystery awards collected this game */
+  mysteries = 0;
   /** a ball has left the shooter lane at least once this ball */
   ballInPlay = false;
 
@@ -584,7 +590,7 @@ export class Game {
         if (!this.standups[i]) {
           this.standups[i] = true;
           if (this.standups.every((s) => s)) {
-            this.standups = [false, false, false];
+            this.standups = STANDUPS.map(() => false);
             this.addScore(SCORE.standupBank, 10, STANDUPS[1].cy, TEXT.standupBank);
             this.emit({ type: 'message', text: TEXT.standupBank, sub: `BONUS ${Math.min(6, this.bonusMult + 1)}X`, time: 2, color: '#5affc8' });
             this.bonusMult = Math.min(6, this.bonusMult + 1);
@@ -673,14 +679,14 @@ export class Game {
 
   private resetDrops() {
     // never raise a target into a ball
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < this.t.drops.length; i++) {
       const c = this.t.drops[i];
       for (const b of this.world.balls) {
         const d = Math.hypot(b.x - (c.ax + c.bx) / 2, b.y - (c.ay + c.by) / 2);
         if (d < 4) return false;
       }
     }
-    this.drops = [false, false, false];
+    this.drops = DROPS.map(() => false);
     for (const c of this.t.drops) c.enabled = true;
     this.emit({ type: 'sfx', name: 'dropReset' });
     return true;
@@ -800,6 +806,9 @@ export class Game {
         break;
       case 'blackHole':
         this.enterHole(b, e.speed);
+        break;
+      case 'scoop':
+        this.enterScoop(b, e.speed);
         break;
     }
   }
@@ -997,6 +1006,66 @@ export class Game {
     this.emit({ type: 'sfx', name: 'holeOut' });
     this.emit({ type: 'fx', kind: 'shockwave', x: BLACK_HOLE.x, y: BLACK_HOLE.y, color: '#b06bff' });
     this.emit({ type: 'shake', amount: 0.3 });
+  }
+
+  // -------------------------------------------------------------------------
+  // mystery scoop (only on tables that have one)
+  // -------------------------------------------------------------------------
+
+  private enterScoop(b: Ball, speed: number) {
+    const sc = SCOOP;
+    if (!sc || this.scoopBall || b.captured || speed > 290) return;
+    b.captured = true;
+    b.vx = b.vy = 0;
+    this.scoopBall = b;
+    this.scoopFlash = 1;
+    this.scoopTimer = 1.3;
+    this.emit({ type: 'sfx', name: 'holeIn' });
+    this.emit({ type: 'fx', kind: 'hole', x: sc.x, y: sc.y, color: '#29e3ff' });
+    this.addScore(SCORE.blackHole, sc.x, sc.y, sc.name);
+    if (this.tilted) return;
+    this.comboShot(b.x, b.y);
+    this.mysteries++;
+    // a random mystery award; the good ones are rarer
+    const awards: { w: number; ok: boolean; give: () => [string, string] }[] = [
+      { w: 4, ok: true, give: (): [string, string] => {
+        const pts = this.addScore((100_000 + Math.floor(this.random() * 5) * 50_000) * (1 + this.missionLoop), sc.x, sc.y);
+        return ['MYSTERY POINTS', pts.toLocaleString('en-US')];
+      } },
+      { w: 2, ok: !this.multiball && !this.lockLit, give: (): [string, string] => { this.lightLock(); return ['LOCK IS LIT', `SHOOT THE ${TEXT.hole}`]; } },
+      { w: 2, ok: true, give: (): [string, string] => { this.ballSaveTime = Math.max(this.ballSaveTime, 15); return ['BALL SAVER', '15 SECONDS']; } },
+      { w: 2, ok: this.bonusMult < 6, give: (): [string, string] => { this.bonusMult++; return ['BONUS UP', `BONUS ${this.bonusMult}X`]; } },
+      { w: 2, ok: this.bumperLevel < 5, give: (): [string, string] => { this.bumperLevel++; return ['BUMPERS UP', `BUMPERS LEVEL ${this.bumperLevel + 1}`]; } },
+      { w: 1, ok: !this.kickbackLit, give: (): [string, string] => { this.kickbackLit = true; return ['KICKBACK LIT', 'THE LEFT OUTLANE IS SAFE']; } },
+      { w: 0.4, ok: !this.extraBallLit, give: (): [string, string] => { this.extraBallLit = true; return ['EXTRA BALL IS LIT', `SHOOT THE ${TEXT.hole}`]; } },
+    ].filter((a) => a.ok);
+    let pick = this.random() * awards.reduce((n, a) => n + a.w, 0);
+    let chosen = awards[0];
+    for (const a of awards) {
+      pick -= a.w;
+      if (pick <= 0) { chosen = a; break; }
+    }
+    const [text, sub] = chosen.give();
+    this.emit({ type: 'message', text: `MYSTERY: ${text}`, sub, time: 2.2, color: '#29e3ff', priority: 2 });
+    this.emit({ type: 'sfx', name: 'laneComplete' });
+    this.lightShow('radial', '#29e3ff', 0.9);
+  }
+
+  private ejectScoop() {
+    const b = this.scoopBall;
+    if (!b || !SCOOP) return;
+    this.scoopBall = null;
+    b.captured = false;
+    b.sink = 0;
+    this.world.placeBall(b, SCOOP.x, SCOOP.y);
+    const a = (SCOOP.ejectDeg + (this.random() - 0.5) * 14) * (Math.PI / 180);
+    const sp = 140 + this.random() * 30;
+    b.vx = Math.cos(a) * sp;
+    b.vy = Math.sin(a) * sp;
+    b.layer = 0;
+    this.emit({ type: 'sfx', name: 'holeOut' });
+    this.emit({ type: 'fx', kind: 'shockwave', x: SCOOP.x, y: SCOOP.y, color: '#29e3ff' });
+    this.emit({ type: 'shake', amount: 0.25 });
   }
 
   // -------------------------------------------------------------------------
@@ -1407,6 +1476,18 @@ export class Game {
       this.holeTimer -= dt;
       if (this.holeTimer <= 0) this.ejectHole();
     }
+    // mystery scoop
+    this.scoopFlash = Math.max(0, this.scoopFlash - dt * 1.5);
+    if (this.scoopBall && SCOOP) {
+      const b = this.scoopBall;
+      b.x += (SCOOP.x - b.x) * Math.min(1, dt * 18);
+      b.y += (SCOOP.y - b.y) * Math.min(1, dt * 18);
+      b.px = b.x;
+      b.py = b.y;
+      b.sink = Math.min(1, b.sink + dt * 4);
+      this.scoopTimer -= dt;
+      if (this.scoopTimer <= 0) this.ejectScoop();
+    }
 
     // auto launcher (multiball / ball save)
     if (this.autoLaunchQueue > 0) {
@@ -1576,8 +1657,13 @@ export class Game {
     L.kickback = this.kickbackLit ? 1 : 0.08;
     for (let i = 0; i < 3; i++) {
       L[`lane${i}`] = this.lanes[i] ? 1 : this.skillTimer > 0 || (!this.ballInPlay && i === this.skillLane) ? (i === this.skillLane ? fast : 0.1) : 0.12;
-      L[`dropL${i}`] = this.drops[i] ? 1 : missionKinds.has('dropBank') || missionKinds.has('drop') ? blink : 0.15;
-      L[`standupL${i}`] = this.standups[i] ? 1 : missionKinds.has('standupBank') || missionKinds.has('standup') ? blink : 0.15;
+    }
+    for (let i = 0; i < this.drops.length; i++) L[`dropL${i}`] = this.drops[i] ? 1 : missionKinds.has('dropBank') || missionKinds.has('drop') ? blink : 0.15;
+    for (let i = 0; i < this.standups.length; i++) L[`standupL${i}`] = this.standups[i] ? 1 : missionKinds.has('standupBank') || missionKinds.has('standup') ? blink : 0.15;
+    if (SCOOP) {
+      // the scoop ring idles with a slow spin and flares when the ball drops in
+      for (let i = 0; i < 8; i++) L[`scoopRing${i}`] = Math.max(Math.floor(time * (this.scoopBall ? 20 : 6) + i) % 4 === 0 ? 0.9 : 0.15, this.scoopFlash);
+      L.arrowScoop = this.scoopBall ? fast : slow * 0.6;
     }
     for (let i = 0; i < 4; i++) L[`mult${i}`] = this.playfieldMult >= i + 2 ? 1 : 0.1;
     L.satelliteL = missionKinds.has('satellite') ? fast : 0.15 + (this.targetFlash['satellite'] ?? 0);

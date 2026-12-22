@@ -168,6 +168,8 @@ export class GameRuntime {
     this.relayout();
 
     const qs = new URLSearchParams(location.search);
+    const table = qs.get('table');
+    if (isTableId(table)) this.setTable(table);
     const q = qs.get('q');
     if (q === 'low' || q === 'medium' || q === 'high' || q === 'ultra') this.setSetting('quality', q);
     const cam = qs.get('cam');

@@ -33,6 +33,8 @@ function launch(g: Game) {
 
 /** physically drop a slow ball into the black hole */
 function sinkHole(g: Game) {
+  // a ball resting in a mystery scoop is kicked back out first
+  for (let i = 0; i < 240 * 3 && g.scoopBall && !g.world.balls.some((x) => x.active && !x.captured); i++) g.step(1 / 240);
   const b = g.world.balls.find((x) => x.active && !x.captured)!;
   g.world.placeBall(b, BLACK_HOLE.x, BLACK_HOLE.y - 3);
   b.vx = 0;
@@ -158,7 +160,7 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
       run(g, 0.1);
     }
     expect(g.rank).toBe(RANKS.length - 1);
-    expect(RANKS[g.rank]).toBe({ galactic: 'Fleet Admiral', abyss: 'Trench Master', neon: 'Neon Legend' }[table]);
+    expect(RANKS[g.rank]).toBe({ galactic: 'Fleet Admiral', abyss: 'Trench Master', neon: 'Neon Legend', hyperdrive: 'Warp Legend' }[table]);
     expect(g.missionLoop).toBe(1);
     expect(g.summary().campaignComplete).toBe(true);
   });
@@ -251,7 +253,7 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
     for (const c of g.t.drops) I(g).hitDrop(c, ball);
     expect(g.multiball).toBe(false);
     expect(g.frenzyBanks).toBe(1);
-    g.drops = [false, false, false];
+    g.drops = g.drops.map(() => false);
     for (const c of g.t.drops) I(g).hitDrop(c, ball);
     expect(g.multiball).toBe(true);
     expect(g.multiballKind).toBe('frenzy');
@@ -306,6 +308,11 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
     g.ballSaveTime = 60;
     run(g, 4);
     expect(g.ballsInPlay + g.autoLaunchQueue).toBe(3);
+    // a ball that found the hole by itself is let out first
+    if (g.holeBall) {
+      for (let i = 0; i < 240 * 4 && g.holeBall; i++) g.step(1 / 240);
+      run(g, 0.6);
+    }
     g.superJackpotLit = true;
     sinkHole(g);
     expect(g.addABallUsed).toBe(true);

@@ -190,6 +190,10 @@ export let DROP_NORMAL: [number, number] = [-1, 0];
 export let DROPS: Drop[] = [];
 export let STANDUPS: Standup[] = [];
 export let SATELLITE: Standup = { id: 'satellite', a: [0, 0], b: [0, 0], cx: 0, cy: 0, face: -1 };
+/** true when the satellite target lies across the playfield (facing the flippers) instead of on the right wall */
+export let SATELLITE_ACROSS = false;
+/** the table's extra mystery scoop, if it has one */
+export let SCOOP: { x: number; y: number; r: number; ejectDeg: number; name: string } | null = null;
 /** rank names in capitals, as printed on the playfield ladder */
 export let RANK_NAMES: string[] = [];
 export const RANK_Y = (i: number) => 24.2 + i * 3.0;
@@ -256,10 +260,14 @@ function construct(spec: TableSpec) {
   const dbDir = [(DB_B[0] - DB_A[0]) / dbLen, (DB_B[1] - DB_A[1]) / dbLen];
   DROP_NORMAL = [-dbDir[1], dbDir[0]]; // faces left/down
   if (DROP_NORMAL[0] > 0) DROP_NORMAL = [-DROP_NORMAL[0], -DROP_NORMAL[1]];
-  DROPS = [0, 1, 2].map((i) => {
-    const t = 2.2 + i * 3.85;
+  const dropCount = spec.dropCount ?? 3;
+  // three targets keep the original spacing; a longer bank packs them a little tighter
+  const dStep = dropCount === 3 ? 3.85 : (dbLen - 1.4) / dropCount;
+  const dStart = dropCount === 3 ? 2.2 : 0.7 + dStep / 2;
+  DROPS = Array.from({ length: dropCount }, (_, i) => {
+    const t = dStart + i * dStep;
     const cx = DB_A[0] + dbDir[0] * t, cy = DB_A[1] + dbDir[1] * t;
-    const hw = 1.55;
+    const hw = dropCount === 3 ? 1.55 : Math.min(1.55, dStep * 0.45);
     return {
       id: `drop${i}`,
       cx, cy,
@@ -281,7 +289,14 @@ function construct(spec: TableSpec) {
     id: `standup${i}`, a: [6.0, y - 1.3] as [number, number], b: [6.0, y + 1.3] as [number, number], cx: 6.0, cy: y, face: 1,
   }));
   const sy = spec.satelliteY;
-  SATELLITE = { id: 'satellite', a: [48.6, sy - 1.8], b: [48.6, sy + 1.8], cx: 48.6, cy: sy, face: -1 };
+  SATELLITE_ACROSS = !!spec.satelliteAt;
+  if (spec.satelliteAt) {
+    const { x, y } = spec.satelliteAt;
+    SATELLITE = { id: 'satellite', a: [x - 1.8, y], b: [x + 1.8, y], cx: x, cy: y, face: -1 };
+  } else {
+    SATELLITE = { id: 'satellite', a: [48.6, sy - 1.8], b: [48.6, sy + 1.8], cx: 48.6, cy: sy, face: -1 };
+  }
+  SCOOP = spec.scoop ? { ...spec.scoop } : null;
 
   // ---- ramps -------------------------------------------------------------------
   RAMPS = [
@@ -323,7 +338,8 @@ function construct(spec: TableSpec) {
       ...MISSION_TARGETS.map((m) => [m.cx, m.cy, 2.2]),
       [holeArrow[0], holeArrow[1], 1.8],
       [SATELLITE.cx, SATELLITE.cy, 3],
-    ].some(([bx, by, br]) => Math.hypot(x - bx, y - by) < br) || x > 47.5 || x < 7;
+      ...(SCOOP ? [[SCOOP.x, SCOOP.y, SCOOP.r + 2.6]] : []),
+    ].some(([bx, by, br]) => Math.hypot(x - bx, y - by) < br) || x > 47.5 || x < 15.2;
     if (!blocked) ins(`ring${i}`, x, y, 'circle', 0.42, 0, i % 2 ? C.ringA : C.ringB);
   }
   // a row of lights beside the right bumper pair, and its arrow
@@ -349,9 +365,19 @@ function construct(spec: TableSpec) {
   ins('kickback', 2.6, 22.5, 'arrow', 1.3, 0, C.gold);
   for (let i = 0; i < 3; i++) ins(`lane${i}`, LANE_X[i], 93.2, 'circle', 0.95, 0, C.lane);
   for (let i = 0; i < 4; i++) ins(`mult${i}`, 19.8 + i * 3.5, 89.2, 'circle', 0.8, 0, C.gold);
-  DROPS.forEach((d, i) => ins(`dropL${i}`, d.cx + DROP_NORMAL[0] * 2.6, d.cy + DROP_NORMAL[1] * 2.6, 'rect', 0.9, 0, C.drop));
-  STANDUPS.forEach((s, i) => ins(`standupL${i}`, s.cx + 2.6, s.cy, 'rect', 0.9, 0, C.standup));
-  ins('satelliteL', SATELLITE.cx - 2.8, SATELLITE.cy, 'circle', 1.0, 0, C.satellite);
+  const lettered = !!spec.bankLetters;
+  DROPS.forEach((d, i) => ins(`dropL${i}`, d.cx + DROP_NORMAL[0] * 2.7, d.cy + DROP_NORMAL[1] * 2.7, lettered ? 'circle' : 'rect', lettered ? 1.05 : 0.9, 0, C.drop));
+  STANDUPS.forEach((s, i) => ins(`standupL${i}`, s.cx + (lettered ? 2.5 : 2.6), s.cy, lettered ? 'circle' : 'rect', lettered ? 1.05 : 0.9, 0, C.standup));
+  if (SATELLITE_ACROSS) ins('satelliteL', SATELLITE.cx, SATELLITE.cy - 2.8, 'circle', 1.0, 0, C.satellite);
+  else ins('satelliteL', SATELLITE.cx - 2.8, SATELLITE.cy, 'circle', 1.0, 0, C.satellite);
+  if (SCOOP) {
+    // a ring of lights around the mystery scoop and an arrow pointing at it
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ins(`scoopRing${i}`, SCOOP.x + Math.cos(a) * (SCOOP.r + 1.5), SCOOP.y + Math.sin(a) * (SCOOP.r + 1.5), 'circle', 0.36, 0, C.ringA);
+    }
+    ins('arrowScoop', SCOOP.x, SCOOP.y - 4.6, 'arrow', 1.1, 0, C.mission);
+  }
   ins('inlaneL', 6.55, 27, 'circle', 0.8, 0, C.lane);
   ins('inlaneR', 43.45, 27, 'circle', 0.8, 0, C.lane);
   ins('outlaneL', 2.6, 27, 'circle', 0.8, 0, C.danger);
@@ -543,6 +569,7 @@ export function buildTable(gravity = 205): TableHandles {
   circ('outlaneR', 47.45, 25, 1.3);
   circ('kickback', 2.75, 17.5, 1.4);
   circ('blackHole', BLACK_HOLE.x, BLACK_HOLE.y, BLACK_HOLE.r);
+  if (SCOOP) circ('scoop', SCOOP.x, SCOOP.y, SCOOP.r);
   circ('shooter', PLUNGER.laneX, 9, 2.2);
   // spinner line across the left orbit (forward = up)
   line('spinner', SPINNER.ax, SPINNER.ay, SPINNER.bx, SPINNER.by);

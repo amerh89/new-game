@@ -6,6 +6,7 @@ import {
 } from '../table/layout';
 import { drawAbyssPlayfield, drawAbyssBackglassScene } from './abyss-art';
 import { drawNeonPlayfield, drawNeonBackglassScene } from './neon-art';
+import { drawHyperPlayfield, drawHyperBackglassScene } from './hyper-art';
 import type { Theme } from '../game/profile';
 
 export const PF = { x0: -1, x1: 55, y0: -3, y1: 114 }; // playfield texture extents (table units)
@@ -65,6 +66,7 @@ export function shapePath(g: CanvasRenderingContext2D, shape: string, s: number)
 /** Paint the playfield artwork of the selected table. */
 export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
   if (currentTable.id === 'neon') return drawNeonPlayfield(theme, res);
+  if (currentTable.id === 'hyperdrive') return drawHyperPlayfield(theme, res);
   return currentTable.id === 'abyss' ? drawAbyssPlayfield(theme, res) : drawGalacticPlayfield(theme, res);
 }
 
@@ -738,6 +740,7 @@ export function drawBackglass(theme: Theme, scale = 1.5): HTMLCanvasElement {
 
   if (currentTable.id === 'abyss') drawAbyssBackglassScene(g, W, H, theme);
   else if (currentTable.id === 'neon') drawNeonBackglassScene(g, W, H, theme);
+  else if (currentTable.id === 'hyperdrive') drawHyperBackglassScene(g, W, H, theme);
   else {
   // deep space
   const bg = g.createRadialGradient(W * 0.55, H * 0.6, 40, W * 0.5, H * 0.5, W * 0.8);
@@ -1173,8 +1176,8 @@ export function drawApron(theme: Theme): HTMLCanvasElement {
     g.font = '600 17px Orbitron, sans-serif';
     lines.slice(1).forEach((l, k) => g.fillText(l, x + 120, 112 + k * 30));
   };
-  const startsWhat = { galactic: 'STARTS MISSIONS', abyss: 'STARTS DIVES', neon: 'STARTS JOBS' }[currentTable.id];
-  const armsWhat = { galactic: 'ASTEROIDS ARM', abyss: 'REEF WALL ARMS', neon: 'BILLBOARDS ARM' }[currentTable.id];
+  const startsWhat = { galactic: 'STARTS MISSIONS', abyss: 'STARTS DIVES', neon: 'STARTS JOBS', hyperdrive: 'STARTS FLIGHTS' }[currentTable.id];
+  const armsWhat = { galactic: 'ASTEROIDS ARM', abyss: 'REEF WALL ARMS', neon: 'BILLBOARDS ARM', hyperdrive: 'F-U-E-L ARMS' }[currentTable.id];
   card(28, ['HOW TO PLAY', TEXT.hole, startsWhat, TEXT.lanes, 'RAISE MULTIPLIER']);
   card(W - 268, ['BONUSES', 'BOTH RAMPS', 'LIGHT LOCK', armsWhat, 'KICKBACK']);
   // centre logo, screen-printed

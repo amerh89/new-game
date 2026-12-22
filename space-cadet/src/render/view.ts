@@ -8,7 +8,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
   walls, inserts, RAMPS, BUMPERS, SLINGS, FLIPPERS, FLIPPER_LEN, DROPS, STANDUPS, SATELLITE, MISSION_TARGETS,
-  SPINNER, GATE, ORBIT_GATE, PLUNGER, BLACK_HOLE, offsetPath, currentTable, type WallDef,
+  SPINNER, GATE, ORBIT_GATE, PLUNGER, BLACK_HOLE, offsetPath, currentTable, SATELLITE_ACROSS, SCOOP, type WallDef,
 } from '../table/layout';
 import { BALL_RADIUS, type Ball } from '../physics/world';
 import type { Game, GameEvent } from '../game/game';
@@ -154,6 +154,12 @@ export class TableView {
   private standupMats: THREE.MeshStandardMaterial[] = [];
   private missionTargets: { mesh: THREE.Mesh; mat: THREE.MeshPhysicalMaterial }[] = [];
   private satMat!: THREE.MeshStandardMaterial;
+  /** the glowing core behind the reactor target (tables with the target lying across the playfield) */
+  private reactorCore: THREE.MeshBasicMaterial | null = null;
+  private reactorRing: THREE.Mesh | null = null;
+  /** the mystery scoop's glowing well and rim (tables that have one) */
+  private scoopGlow: THREE.MeshBasicMaterial | null = null;
+  private scoopRim: THREE.MeshBasicMaterial | null = null;
   private spinner!: THREE.Object3D;
   private gate!: THREE.Object3D;
   private orbitGate!: THREE.Object3D;
@@ -386,6 +392,11 @@ export class TableView {
     const hole = new THREE.Path();
     hole.absarc(BLACK_HOLE.x - CX, BLACK_HOLE.y - CY, BLACK_HOLE.r + 0.35, 0, Math.PI * 2, true);
     shape.holes.push(hole);
+    if (SCOOP) {
+      const sh = new THREE.Path();
+      sh.absarc(SCOOP.x - CX, SCOOP.y - CY, SCOOP.r + 0.35, 0, Math.PI * 2, true);
+      shape.holes.push(sh);
+    }
     const geo = new THREE.ShapeGeometry(shape, 48);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const uv = geo.attributes.uv as THREE.BufferAttribute;
@@ -970,9 +981,29 @@ export class TableView {
   }
 
   private buildTargets() {
-    const dropGeo = new THREE.BoxGeometry(3.0, 2.3, 0.5);
-    DROPS.forEach((d) => {
+    const dw = Math.hypot(DROPS[0].b[0] - DROPS[0].a[0], DROPS[0].b[1] - DROPS[0].a[1]) - 0.1;
+    const dropGeo = new THREE.BoxGeometry(dw, 2.3, 0.5);
+    DROPS.forEach((d, i) => {
+      const letter = currentTable.bankLetters?.drops[i];
       const face = this.phys({ color: currentTable.colors.drop, emissive: new THREE.Color(currentTable.colors.drop), emissiveIntensity: 0.3, roughness: 0.3, clearcoat: 0.8 });
+      if (letter) {
+        // a big letter printed on the target face (F-U-E-L on Hyperdrive)
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 96;
+        const g = c.getContext('2d')!;
+        g.fillStyle = '#ffffff';
+        g.fillRect(0, 0, 128, 96);
+        g.font = "900 82px Orbitron, 'Segoe UI', sans-serif";
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillStyle = '#10141c';
+        g.fillText(letter, 64, 52);
+        const tex = canvasTexture(c, true, 4);
+        this.disposables.push(tex);
+        face.map = tex;
+        face.emissiveMap = tex;
+      }
       const side = this.std({ color: 0x2a2a30, roughness: 0.5 });
       const m = new THREE.Mesh(dropGeo, [side, side, side, side, face, face]);
       tp(d.cx, d.cy, 1.15, m.position);
@@ -1005,9 +1036,40 @@ export class TableView {
     this.satMat = this.std({ color: currentTable.colors.satellite, emissive: new THREE.Color(currentTable.colors.satellite), emissiveIntensity: 0.15, roughness: 0.3 });
     const sat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 1.9, 3.4), this.satMat);
     tp(SATELLITE.cx, SATELLITE.cy, 1.25, sat.position);
+    if (SATELLITE_ACROSS) sat.rotation.y = Math.PI / 2;
     sat.castShadow = true;
     this.table.add(sat);
-    if (currentTable.id === 'abyss') {
+    if (SATELLITE_ACROSS) {
+      // the reactor: a glowing core held in a steel cradle just behind the target
+      const cx = SATELLITE.cx, cy = SATELLITE.cy + 2.3;
+      const steel = this.std({ color: 0xc9d3e0, metalness: 1, roughness: 0.22 });
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 2.1, 0.7, 32), this.std({ color: 0x1b2a40, metalness: 0.7, roughness: 0.35 }));
+      tp(cx, cy, 0.35, base.position);
+      base.castShadow = true;
+      this.table.add(base);
+      this.reactorCore = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.colors.satellite).multiplyScalar(1.6), toneMapped: false });
+      this.disposables.push(this.reactorCore);
+      const core = new THREE.Mesh(new THREE.SphereGeometry(1.05, 28, 18), this.reactorCore);
+      tp(cx, cy, 1.75, core.position);
+      this.table.add(core);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.16, 10, 40), steel);
+      tp(cx, cy, 1.75, ring.position);
+      ring.rotation.x = 0.9;
+      this.table.add(ring);
+      this.reactorRing = ring;
+      const ring2 = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.12, 10, 44), steel);
+      ring2.rotation.x = Math.PI / 2;
+      tp(cx, cy, 0.8, ring2.position);
+      this.table.add(ring2);
+      // a halo of light on the floor around the reactor
+      const haloMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.colors.satellite).multiplyScalar(0.5), map: canvasTexture(drawSoftGlow(), true, 1), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      this.disposables.push(haloMat);
+      const halo = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), haloMat);
+      halo.rotation.x = -Math.PI / 2;
+      tp(cx, cy - 0.6, 0.04, halo.position);
+      halo.renderOrder = 4;
+      this.table.add(halo);
+    } else if (currentTable.id === 'abyss') {
       // an open clam holding a glowing pearl on top of the pearl target
       const shell = this.phys({ color: 0xe9d6ff, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.1, side: THREE.DoubleSide, sheen: 0.8, sheenColor: new THREE.Color(0xffc6f0) });
       const half = new THREE.SphereGeometry(1.25, 24, 10, 0, Math.PI * 2, 0, Math.PI / 2.2);
@@ -1261,7 +1323,7 @@ export class TableView {
     this.table.add(lip);
     // animated accretion disc
     this.holeMat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : currentTable.id === 'neon' ? 0xff2bd6 : 0x8a4dff) }, colB: { value: new THREE.Color(this.theme.accent) } },
+      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : currentTable.id === 'neon' ? 0xff2bd6 : currentTable.id === 'hyperdrive' ? 0x29e3ff : 0x8a4dff) }, colB: { value: new THREE.Color(this.theme.accent) } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: /* glsl */ `
         uniform float time; uniform float intensity; uniform vec3 colA; uniform vec3 colB; varying vec2 vUv;
@@ -1286,11 +1348,38 @@ export class TableView {
     disc.renderOrder = 5;
     this.table.add(disc);
     // vertical beam when the hole is "ready"
-    const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.id === 'abyss' ? 0x5fd8ff : currentTable.id === 'neon' ? 0xff5ce0 : 0xb06bff).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.id === 'abyss' ? 0x5fd8ff : currentTable.id === 'neon' ? 0xff5ce0 : currentTable.id === 'hyperdrive' ? 0x5ff4ff : 0xb06bff).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     this.holeBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 10, 24, 1, true), beamMat);
     tp(x, y, 5, this.holeBeam.position);
     this.holeBeam.renderOrder = 6;
     this.table.add(this.holeBeam);
+    if (SCOOP) this.buildScoop();
+  }
+
+  /** the mystery scoop: a smaller steel-lipped well with a glowing bottom and a lit rim */
+  private buildScoop() {
+    if (!SCOOP) return;
+    const { x, y, r } = SCOOP;
+    const well = new THREE.Mesh(new THREE.CylinderGeometry(r + 0.35, r * 0.7, 3, 28, 1, true), this.std({ color: 0x050a14, metalness: 0.8, roughness: 0.3, side: THREE.BackSide }));
+    tp(x, y, -1.5, well.position);
+    this.table.add(well);
+    this.scoopGlow = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.colors.ringA).multiplyScalar(2) });
+    this.disposables.push(this.scoopGlow);
+    const bottom = new THREE.Mesh(new THREE.CircleGeometry(r, 28), this.scoopGlow);
+    bottom.rotation.x = -Math.PI / 2;
+    tp(x, y, -2.9, bottom.position);
+    this.table.add(bottom);
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(r + 0.4, 0.17, 10, 36), this.std({ color: 0xdfe6f0, metalness: 1, roughness: 0.15 }));
+    lip.rotation.x = Math.PI / 2;
+    tp(x, y, 0.05, lip.position);
+    this.table.add(lip);
+    this.scoopRim = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.colors.ringA), transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    this.disposables.push(this.scoopRim);
+    const rim = new THREE.Mesh(new THREE.RingGeometry(r + 0.6, r + 1.0, 40), this.scoopRim);
+    rim.rotation.x = -Math.PI / 2;
+    tp(x, y, 0.07, rim.position);
+    rim.renderOrder = 5;
+    this.table.add(rim);
   }
 
   private buildMechanics() {
@@ -1920,6 +2009,19 @@ export class TableView {
     const beam = this.holeBeam.material as THREE.MeshBasicMaterial;
     beam.opacity = THREE.MathUtils.lerp(beam.opacity, game.missionReady && !game.mission && game.phase === 'playing' ? 0.16 + 0.08 * Math.sin(t * 4) : game.holeBall ? 0.35 : 0, Math.min(1, rdt * 5));
     this.holeBeam.rotation.y += rdt * 0.6;
+    // reactor core pulses, and flares when the target is hit
+    if (this.reactorCore) {
+      const fl = game.targetFlash['satellite'] ?? 0;
+      const k = (0.9 + 0.35 * Math.sin(t * 3.2)) * (game.tilted ? 0.15 : 1) + fl * 3;
+      this.reactorCore.color.set(currentTable.colors.satellite).multiplyScalar(k * 1.4);
+      if (this.reactorRing) this.reactorRing.rotation.z += rdt * (0.8 + fl * 8);
+    }
+    // mystery scoop glows brighter while it holds a ball
+    if (this.scoopGlow && this.scoopRim) {
+      const busy = game.scoopBall ? 1 : 0;
+      this.scoopGlow.color.set(currentTable.colors.ringA).multiplyScalar(1.2 + busy * 2 + game.scoopFlash * 3 + 0.4 * Math.sin(t * 4));
+      this.scoopRim.opacity = 0.45 + 0.25 * Math.sin(t * 3) + busy * 0.3 + game.scoopFlash * 0.5;
+    }
 
     this.themeLights.forEach((l, i) => {
       // GI flickers off on tilt; during multiball it pulses with the theme colour
