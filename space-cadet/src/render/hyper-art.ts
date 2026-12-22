@@ -245,7 +245,7 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
   text(TEXT.rampL, 15.6, 39.8, 1.05, RAMPS[0].color, 0.16);
   text(TEXT.rampR, 34.6, 40.4, 1.05, RAMPS[1].color, -0.15);
   text(TEXT.hole, BLACK_HOLE.x, BLACK_HOLE.y + 8.2, 0.75, ICE, 0, 'center', 700);
-  text('HYPER-CORE REACTOR', SATELLITE.cx, SATELLITE.cy - 4.6, 0.6, ICE, 0, 'center', 700, false);
+  text('REACTOR', SATELLITE.cx + 0.3, SATELLITE.cy + 7.4, 0.6, ICE, 0, 'center', 700, false);
   if (SCOOP) {
     text(SCOOP.name, SCOOP.x, SCOOP.y + 4.2, 0.62, '#ffc0f0', 0, 'center', 700, false);
     text('MYSTERY', SCOOP.x, SCOOP.y - 6.4, 0.5, CYAN, 0, 'center', 600, false);
@@ -264,7 +264,7 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
   ['A', 'B', 'C'].forEach((l, i) => text(l, LANE_X[i], 96.4, 1.25, ORANGE, 0, 'center', 800));
   ['2X', '3X', '4X', '5X'].forEach((l, i) => text(l, 19.8 + i * 3.5, 87.4, 0.6, YELLOW, 0, 'center', 600, false));
   // W-A-R-P glows in the orbit lane beside its targets (W at the bottom);
-  // F-U-E-L is printed on the drop target faces themselves (see view.ts)
+  // F-U-E-L is also printed on the drop target faces themselves (see view.ts)
   const letters = currentTable.bankLetters;
   if (letters) {
     STANDUPS.forEach((st, i) => {
@@ -279,8 +279,20 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
       g.globalCompositeOperation = 'source-over';
       text(l, 2.85, st.cy, 2.0, YELLOW, 0, 'center', 900);
     });
+    // F-U-E-L glows on the open floor just inside the drop bank (F at the top)
+    DROPS.forEach((d, i) => {
+      const l = letters.drops[i];
+      if (!l) return;
+      const gl = g.createRadialGradient(X(39.9), Y(d.cy), 0, X(39.9), Y(d.cy), 2 * S);
+      gl.addColorStop(0, hexToRgba(ORANGE, 0.35));
+      gl.addColorStop(1, 'rgba(0,0,0,0)');
+      g.globalCompositeOperation = 'lighter';
+      g.fillStyle = gl;
+      g.fillRect(X(39.9) - 2 * S, Y(d.cy) - 2 * S, 4 * S, 4 * S);
+      g.globalCompositeOperation = 'source-over';
+      text(l, 39.9, d.cy, 1.75, ORANGE, 0, 'center', 900);
+    });
   }
-  text(TEXT.dropBank, 41.6, (DROPS[0].cy + DROPS[DROPS.length - 1].cy) / 2, 0.6, ORANGE, Math.PI / 2 - 0.15, 'center', 600, false);
   text(TEXT.standupBank, 10.9, (STANDUPS[0].cy + STANDUPS[STANDUPS.length - 1].cy) / 2, 0.55, YELLOW, -Math.PI / 2, 'center', 600, false);
 
   paintWallShadows(g, X, Y, S);
