@@ -80,6 +80,12 @@ export interface TableSpec {
    * mystery award and kicks the ball back out.
    */
   scoop?: { x: number; y: number; r: number; ejectDeg: number; name: string };
+  /**
+   * A letter printed on each standup and drop target light, in target order
+   * (standup 0 is the lowest; drop 0 is the one nearest dropA). The lights
+   * become round lenses big enough to carry a letter.
+   */
+  bankLetters?: { standups: string; drops: string };
   /** a short row of lights beside the right-hand bumper pair, and its arrow */
   belt: { from: [number, number]; to: [number, number]; arrow: [number, number, number] };
   colors: {
@@ -462,6 +468,8 @@ const HYPERDRIVE: TableSpec = {
   dropA: [47.4, 37.5],
   dropB: [45.6, 49.5],
   dropCount: 4,
+  // W-A-R-P reads up the left wall; F-U-E-L reads down the right bank
+  bankLetters: { standups: 'WARP', drops: 'LEUF' },
   belt: { from: [38.6, 56.5], to: [41.0, 75.0], arrow: [39.7, 52.6, -0.3] },
   colors: {
     ranks: ['#29e3ff', '#ff4fd8', '#ffcf3a'],

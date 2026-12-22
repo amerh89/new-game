@@ -6,7 +6,7 @@
  */
 import {
   RANK_NAMES, RANK_Y, BLACK_HOLE, LANE_X, DROPS, STANDUPS, SATELLITE, MISSION_TARGETS, BUMPERS, RAMPS, TEXT,
-  DROP_NORMAL, SCOOP, PLUNGER,
+  SCOOP, PLUNGER, inserts, currentTable,
 } from '../table/layout';
 import type { Theme } from '../game/profile';
 import { PF, PF_W, PF_H, rand, hexToRgba, mixHex, paintInserts, paintWallShadows, makeLettering } from './textures';
@@ -56,14 +56,14 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
 
   // blueprint navy, a touch lighter in the middle of the playfield
   const base = g.createLinearGradient(0, 0, 0, H);
-  base.addColorStop(0, mixHex(theme.ambient, '#0c2a52', 0.6));
-  base.addColorStop(0.5, mixHex(theme.ambient, '#0a2346', 0.6));
-  base.addColorStop(1, '#040c1c');
+  base.addColorStop(0, mixHex(theme.ambient, '#1c4d8c', 0.75));
+  base.addColorStop(0.5, mixHex(theme.ambient, '#17427a', 0.75));
+  base.addColorStop(1, mixHex(theme.ambient, '#0c2548', 0.6));
   g.fillStyle = base;
   g.fillRect(0, 0, W, H);
   {
     const mid = g.createRadialGradient(X(27), Y(58), 0, X(27), Y(58), 40 * S);
-    mid.addColorStop(0, 'rgba(40,120,200,0.22)');
+    mid.addColorStop(0, 'rgba(60,150,230,0.3)');
     mid.addColorStop(1, 'rgba(0,0,0,0)');
     g.fillStyle = mid;
     g.fillRect(0, 0, W, H);
@@ -72,11 +72,11 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
   // engineering grid: fine lines every unit, stronger every five
   g.lineWidth = Math.max(1, S * 0.05);
   for (let x = Math.ceil(PF.x0); x <= PF.x1; x++) {
-    g.strokeStyle = x % 5 === 0 ? 'rgba(120,190,255,0.16)' : 'rgba(120,190,255,0.06)';
+    g.strokeStyle = x % 5 === 0 ? 'rgba(140,210,255,0.3)' : 'rgba(140,210,255,0.12)';
     g.beginPath(); g.moveTo(X(x), 0); g.lineTo(X(x), H); g.stroke();
   }
   for (let y = Math.ceil(PF.y0); y <= PF.y1; y++) {
-    g.strokeStyle = y % 5 === 0 ? 'rgba(120,190,255,0.16)' : 'rgba(120,190,255,0.06)';
+    g.strokeStyle = y % 5 === 0 ? 'rgba(140,210,255,0.3)' : 'rgba(140,210,255,0.12)';
     g.beginPath(); g.moveTo(0, Y(y)); g.lineTo(W, Y(y)); g.stroke();
   }
   // screw heads and rivets along the edges, like a printed panel
@@ -263,10 +263,30 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
   // A-B-C skill rollovers
   ['A', 'B', 'C'].forEach((l, i) => text(l, LANE_X[i], 96.4, 1.25, ORANGE, 0, 'center', 800));
   ['2X', '3X', '4X', '5X'].forEach((l, i) => text(l, 19.8 + i * 3.5, 87.4, 0.6, YELLOW, 0, 'center', 600, false));
-  // W-A-R-P beside the left targets (W at the bottom), F-U-E-L beside the right drop targets (F at the top)
-  STANDUPS.forEach((s, i) => text('WARP'[i] ?? '', s.cx + 4.5, s.cy, 1.0, YELLOW, 0, 'center', 800));
-  DROPS.forEach((d, i) => text('FUEL'[DROPS.length - 1 - i] ?? '', d.cx + DROP_NORMAL[0] * 4.6, d.cy + DROP_NORMAL[1] * 4.6, 1.0, ORANGE, 0, 'center', 800));
-  text(TEXT.standupBank, 11.6, (STANDUPS[0].cy + STANDUPS[STANDUPS.length - 1].cy) / 2, 0.55, YELLOW, -Math.PI / 2, 'center', 600, false);
+  // W-A-R-P and F-U-E-L printed on the target lights, like real insert lenses
+  const letters = currentTable.bankLetters;
+  if (letters) {
+    const onLight = (id: string, l: string) => {
+      const ins = inserts.find((n) => n.id === id);
+      if (!ins || !l) return;
+      g.save();
+      g.translate(X(ins.x), Y(ins.y));
+      g.font = `900 ${1.25 * S}px Orbitron, 'Segoe UI', sans-serif`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.lineJoin = 'round';
+      g.lineWidth = S * 0.16;
+      g.strokeStyle = 'rgba(255,255,255,0.9)';
+      g.strokeText(l, 0, S * 0.05);
+      g.fillStyle = '#081426';
+      g.fillText(l, 0, S * 0.05);
+      g.restore();
+    };
+    STANDUPS.forEach((_, i) => onLight(`standupL${i}`, letters.standups[i] ?? ''));
+    DROPS.forEach((_, i) => onLight(`dropL${i}`, letters.drops[i] ?? ''));
+  }
+  text(TEXT.dropBank, 41.6, (DROPS[0].cy + DROPS[DROPS.length - 1].cy) / 2, 0.6, ORANGE, Math.PI / 2 - 0.15, 'center', 600, false);
+  text(TEXT.standupBank, 10.9, (STANDUPS[0].cy + STANDUPS[STANDUPS.length - 1].cy) / 2, 0.55, YELLOW, -Math.PI / 2, 'center', 600, false);
 
   paintWallShadows(g, X, Y, S);
   return c;

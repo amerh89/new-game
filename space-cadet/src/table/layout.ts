@@ -365,8 +365,9 @@ function construct(spec: TableSpec) {
   ins('kickback', 2.6, 22.5, 'arrow', 1.3, 0, C.gold);
   for (let i = 0; i < 3; i++) ins(`lane${i}`, LANE_X[i], 93.2, 'circle', 0.95, 0, C.lane);
   for (let i = 0; i < 4; i++) ins(`mult${i}`, 19.8 + i * 3.5, 89.2, 'circle', 0.8, 0, C.gold);
-  DROPS.forEach((d, i) => ins(`dropL${i}`, d.cx + DROP_NORMAL[0] * 2.6, d.cy + DROP_NORMAL[1] * 2.6, 'rect', 0.9, 0, C.drop));
-  STANDUPS.forEach((s, i) => ins(`standupL${i}`, s.cx + 2.6, s.cy, 'rect', 0.9, 0, C.standup));
+  const lettered = !!spec.bankLetters;
+  DROPS.forEach((d, i) => ins(`dropL${i}`, d.cx + DROP_NORMAL[0] * 2.7, d.cy + DROP_NORMAL[1] * 2.7, lettered ? 'circle' : 'rect', lettered ? 1.05 : 0.9, 0, C.drop));
+  STANDUPS.forEach((s, i) => ins(`standupL${i}`, s.cx + (lettered ? 2.5 : 2.6), s.cy, lettered ? 'circle' : 'rect', lettered ? 1.05 : 0.9, 0, C.standup));
   if (SATELLITE_ACROSS) ins('satelliteL', SATELLITE.cx, SATELLITE.cy - 2.8, 'circle', 1.0, 0, C.satellite);
   else ins('satelliteL', SATELLITE.cx - 2.8, SATELLITE.cy, 'circle', 1.0, 0, C.satellite);
   if (SCOOP) {
