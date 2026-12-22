@@ -23,7 +23,7 @@ npm start          # serve the production build
 
 A 2D physics debug view is at [http://localhost:3000/debug](http://localhost:3000/debug) while the dev server is running. `Z` / `←` and `/` / `→` move the flippers. Hold Space to charge the plunger and release to launch. Add `?static` to draw the table once and stop.
 
-These query flags still work on the game itself: `?q=low|medium|high|ultra`, `?cam=classic|modern`, `?play=classic|campaign|endless|daily`.
+These query flags still work on the game itself: `?q=low|medium|high|ultra`, `?cam=classic|modern`, `?play=classic|campaign|endless|daily`, `?table=galactic|abyss|neon|hyperdrive`.
 
 ## Deploy
 
@@ -60,7 +60,7 @@ Touch input is tracked per finger, so both flippers work at the same time. Every
 - **Meteor Storm** (Feeding Frenzy on Midnight Trench): clear the drop-target bank twice for a 2-ball multiball. Bumpers and slingshots score 5×, and every hit grows a pot that you collect by shooting the Black Hole (the Trench).
 - When any multiball ends, the screen shows how many points it made.
 - **Lit ramps:** one ramp is always lit, with its lights chasing and pulsing. Shooting the lit ramp scores 100,000, then 200,000 and so on up to 1,000,000, and lights the other ramp. Every third lit-ramp shot lights both ramps for 15 seconds. The value goes back to 100,000 on each new ball. The ramp lights also flash as the ball climbs.
-- **Combo meter:** a ramp, orbit or black hole shot opens a 4-second combo window. Each shot made inside it adds to the combo and scores 25,000 times the combo number. A panel on the apron below the flippers shows the combo number, a bar that drains as the window runs out (red near the end) and what the next combo shot is worth. It works on all three tables.
+- **Combo meter:** a ramp, orbit or black hole shot opens a 4-second combo window. Each shot made inside it adds to the combo and scores 25,000 times the combo number. A panel on the apron below the flippers shows the combo number, a bar that drains as the window runs out (red near the end) and what the next combo shot is worth. It works on all four tables.
 - **Tilt:** nudging fills a tilt meter. After two warnings the table tilts: flippers go dead and the end-of-ball bonus is lost.
 
 ## Second table: Midnight Trench
@@ -94,6 +94,21 @@ Tables are defined in `src/table/tables.ts`; `selectTable()` in `src/table/layou
 - The rules, lit ramps, multiball and hit effects are the same as on the other tables.
 
 The artwork is in `src/render/neon-art.ts`. Run the autopilot on it with `TABLE=neon npx tsx scripts/autoplay.ts 8`.
+
+## Fourth table: Hyperdrive
+
+**Hyperdrive** is a sci-fi space odyssey drawn like a glowing starship blueprint: deep navy, a fine engineering grid, cyan schematic outlines, orange warning accents and the dashed shot-flow arrows of a layout drawing. It is built from a Hyperdrive playfield layout drawing, fitted to the shared cabinet:
+
+- **Triple reactor pop bumpers** at the top, and two small **thruster** bumpers on the right where the layout drawing has its wire return rails. Without that pair the ball almost never reached a bumper (about one hit every 20 seconds of play against one every 3 to 4 seconds on the other tables).
+- The **Core Lock** (missions, ball locks for the 3-ball multiball, jackpots) up the middle on the left.
+- The **Hyper-Core Reactor** in the centre: a target lying across the playfield in front of a glowing, pulsing core that flares when you hit it.
+- The **Black Hole** mystery scoop, left of centre: it holds the ball, gives a random award (points, light lock, a 15-second ball saver, bonus up, bumpers up, kickback, or, rarely, extra ball lit) and kicks the ball back out.
+- **W-A-R-P** targets (four) up the left wall and **F-U-E-L** drop targets (four) on the right. The banks score and light things the same way as on the other tables.
+- **A-B-C** skill rollovers at the top, the **Warp Ramp** and **Hyperlane** crossing over the top of the table, the left **spinner**, the left **kickback** (ball saver), slingshots, outer orbits and the plunger skill shot.
+- Ranks run from **Recruit** to **Warp Legend**, and the missions become flights (Ignition, Refuel, Orbit Run, Core Dive, Dogfight and so on).
+- The layout drawing also had an upper mini-flipper and an upper mini-loop. They are left out: the top of the shared cabinet already holds the top lanes and both ramps, so there is no room, and a flipper that small could not be aimed on a phone.
+
+Tables can now say how many drop targets their bank has (`dropCount`), put the satellite target across the playfield (`satelliteAt`) and add a mystery scoop (`scoop`); the other three tables are unchanged. The artwork is in `src/render/hyper-art.ts`. Run the autopilot on it with `TABLE=hyperdrive npx tsx scripts/autoplay.ts 8`.
 
 ## Ranks and missions
 
@@ -201,7 +216,7 @@ scripts/                headless physics tools (e.g. npx tsx scripts/sim.ts shot
 
 ## Quality assurance
 
-`npm test` runs 64 tests. The physics and rules tests run once on each table. They check:
+`npm test` runs 132 tests. The physics and rules tests run once on each table. They check:
 
 - **No tunnelling.** 60 random games with random flipper play, plus balls fired at top speed in 24 directions from 8 starting points. The ball never crosses a wall and never leaves the table.
 - **Flippers.** A flipper swinging at full speed never lets a ball through. Flipper shots reach the upper playfield.

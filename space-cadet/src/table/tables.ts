@@ -6,7 +6,7 @@
  * mission wording and artwork.
  */
 
-export type TableId = 'galactic' | 'abyss' | 'neon';
+export type TableId = 'galactic' | 'abyss' | 'neon' | 'hyperdrive';
 
 export interface TableText {
   /** big title on the menus and HUD */
@@ -68,6 +68,18 @@ export interface TableSpec {
   satelliteY: number;
   dropA: [number, number];
   dropB: [number, number];
+  /** how many drop targets stand between dropA and dropB (3 if not given) */
+  dropCount?: number;
+  /**
+   * Put the satellite target in the open playfield instead of on the right
+   * wall: a short target lying across the table at (x, y), facing the flippers.
+   */
+  satelliteAt?: { x: number; y: number };
+  /**
+   * An extra scoop (saucer) that holds the ball for a moment, gives a random
+   * mystery award and kicks the ball back out.
+   */
+  scoop?: { x: number; y: number; r: number; ejectDeg: number; name: string };
   /** a short row of lights beside the right-hand bumper pair, and its arrow */
   belt: { from: [number, number]; to: [number, number]; arrow: [number, number, number] };
   colors: {
@@ -390,9 +402,131 @@ const NEON: TableSpec = {
   },
 };
 
-export const TABLES: Record<TableId, TableSpec> = { galactic: GALACTIC, abyss: ABYSS, neon: NEON };
-export const TABLE_IDS: TableId[] = ['galactic', 'abyss', 'neon'];
+/**
+ * HYPERDRIVE: a sci-fi space odyssey drawn like a glowing ship blueprint. Built
+ * from a Hyperdrive layout drawing: the triple pop bumpers sit at the top, the
+ * Core Lock (missions, locks, jackpots) is up the middle on the left, the
+ * Hyper-Core Reactor target sits in the centre of the playfield, the Black Hole
+ * mystery scoop is left of centre, W-A-R-P targets line the left wall and the
+ * F-U-E-L drop targets line the right.
+ */
+const HYPERDRIVE: TableSpec = {
+  id: 'hyperdrive',
+  text: {
+    title: 'HYPERDRIVE',
+    subtitle: 'SCI-FI SPACE ODYSSEY',
+    blurb: 'Fuel the warp drive and overload the Hyper-Core.',
+    hole: 'CORE LOCK',
+    rampL: 'WARP RAMP',
+    rampR: 'HYPERLANE',
+    dropBank: 'F-U-E-L',
+    standupBank: 'W-A-R-P',
+    satellite: 'REACTOR',
+    orbit: 'ORBIT',
+    orbitSub: 'OUTER ORBIT',
+    lanes: 'A-B-C LANES',
+    bumpers: 'POP BUMPERS',
+    endless: 'ENDLESS VOYAGE',
+    allDone: 'THE GALAXY IS YOURS · ELITE FLIGHTS UNLOCKED',
+    gravity: 'GRAVITY SURGE',
+    voiceWelcome: 'Welcome aboard, recruit. Engage the hyperdrive.',
+    voiceEndless: 'Endless voyage. Keep flying as long as you can.',
+    voiceGravity: 'Warning. Gravity surge.',
+    voiceMissionDone: 'Flight complete. Outstanding work, pilot.',
+    voiceGameOverTop: 'Game over, Warp Legend. The stars salute you.',
+    frenzy: 'OVERDRIVE',
+    frenzySub: 'BUMPERS 5X · SHOOT THE CORE LOCK FOR THE POT',
+    voiceFrenzy: 'Overdrive! Light up the bumpers.',
+  },
+  palette: { primary: '#29e3ff', secondary: '#ff4fd8', accent: '#ff9a2e', ambient: '#071a36' },
+  ramps: {
+    rampL: { name: 'WARP RAMP', color: '#ff4fd8' },
+    rampR: { name: 'HYPERLANE', color: '#29e3ff', tube: [4, 8] },
+  },
+  bumpers: [
+    // the triple reactor pop bumpers at the top
+    { id: 'bumper0', x: 21.5, y: 80.5, r: 2.6 },
+    { id: 'bumper1', x: 27.5, y: 85.2, r: 2.6 },
+    { id: 'bumper2', x: 32.3, y: 79.2, r: 2.6 },
+    // two small thruster bumpers on the right, where the layout drawing has its
+    // wire return rails: they keep the ball busy coming down the right side
+    { id: 'bumper3', x: 42.0, y: 61, r: 2.2 },
+    { id: 'bumper4', x: 43.4, y: 71.5, r: 2.2 },
+  ],
+  hole: { x: 20.5, y: 69, r: 1.75, ringR: 6, ejectDeg: -72 },
+  missionTarget: { dx: 5.0, dy: 5.6 },
+  standupYs: [52.5, 57, 61.5, 66],
+  satelliteY: 66,
+  satelliteAt: { x: 29.5, y: 55 },
+  scoop: { x: 17.8, y: 58.3, r: 1.6, ejectDeg: -60, name: 'BLACK HOLE' },
+  dropA: [47.4, 37.5],
+  dropB: [45.6, 49.5],
+  dropCount: 4,
+  belt: { from: [38.6, 56.5], to: [41.0, 75.0], arrow: [39.7, 52.6, -0.3] },
+  colors: {
+    ranks: ['#29e3ff', '#ff4fd8', '#ffcf3a'],
+    mission: '#ff9a2e',
+    orbit: '#29e3ff',
+    lock: '#7df9ff',
+    gold: '#ffcf3a',
+    jackpot: '#ff4fd8',
+    belt: '#ff9a2e',
+    lane: '#ffb347',
+    danger: '#ff3b5c',
+    drop: '#ff9a2e',
+    standup: '#ffd166',
+    satellite: '#5ff4ff',
+    ringA: '#29e3ff',
+    ringB: '#ff9a2e',
+    holeGlow: '#2bd9ff',
+  },
+  ranks: [
+    'Recruit', 'Pilot', 'Navigator', 'Flight Lead', 'Squadron Leader',
+    'Wing Commander', 'Star Captain', 'Fleet Captain', 'Warp Legend',
+  ],
+  missions: {
+    launch: {
+      name: 'Ignition', brief: 'Hit the pop bumpers 6 times.',
+      voice: 'Ignition. Warm up the reactors.', labels: ['Bumper hits'],
+    },
+    targets: {
+      name: 'Target Lock', brief: 'Hit any 3 targets.',
+      voice: 'Target lock. Hit three targets.', labels: ['Targets'],
+    },
+    asteroids: {
+      name: 'Refuel', brief: 'Knock down 3 F-U-E-L targets.',
+      voice: 'Refuel. Knock down the fuel cells.', labels: ['Fuel cells'],
+    },
+    satellite: {
+      name: 'Orbit Run', brief: 'Make an orbit or 12 spinner spins, then hit the reactor.',
+      voice: 'Orbit run. Sweep the orbit, then hit the reactor.', labels: ['Spins', 'Reactor'],
+    },
+    aliens: {
+      name: 'Pirate Raid', brief: 'Hit the pop bumpers 15 times.',
+      voice: 'Space pirates incoming. Fight them off.', labels: ['Bumper hits'],
+    },
+    hyperspace: {
+      name: 'Warp Jump', brief: 'Make 2 ramp shots.',
+      voice: 'Warp jump. Make two ramp shots.', labels: ['Ramp shots'],
+    },
+    blackhole: {
+      name: 'Core Dive', brief: 'Shoot the core lock twice.',
+      voice: 'Core dive. Shoot the core lock twice.', labels: ['Core shots'],
+    },
+    warfare: {
+      name: 'Dogfight', brief: 'Two-ball fight: 3 ramps and 15 bumpers.',
+      voice: 'Dogfight. Two ships, all guns.', labels: ['Ramp shots', 'Bumper hits'],
+    },
+    final: {
+      name: 'Hyperdrive', brief: 'Three-ball finale: both ramps, F-U-E-L and the core lock.',
+      voice: 'Engage the hyperdrive. This is the big one.', labels: ['Warp ramp', 'Hyperlane', 'F-U-E-L', 'Core lock'],
+    },
+  },
+};
+
+export const TABLES: Record<TableId, TableSpec> = { galactic: GALACTIC, abyss: ABYSS, neon: NEON, hyperdrive: HYPERDRIVE };
+export const TABLE_IDS: TableId[] = ['galactic', 'abyss', 'neon', 'hyperdrive'];
 
 export function isTableId(v: unknown): v is TableId {
-  return v === 'galactic' || v === 'abyss' || v === 'neon';
+  return v === 'galactic' || v === 'abyss' || v === 'neon' || v === 'hyperdrive';
 }
