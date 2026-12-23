@@ -326,7 +326,11 @@ kbd.t { color: #fff; }
   pointer-events: none;
   display: none;
 }
-.sound-note.on { display: block; }
+.sound-note.on { display: block; animation: late 0.9s step-end; }
+@keyframes late {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
 
 /* ------------------------------------------------ touch controls */
 .touch { position: absolute; inset: 0; pointer-events: none; }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findLedge, makeBody, makeCollider, moveBody, resolveCircleRect, surfaceY, v3, wallJumpVelocity } from '../src/game/physics';
+import { findLedge, limbPush, makeBody, makeCollider, moveBody, resolveCircleRect, surfaceY, v3, wallJumpVelocity } from '../src/game/physics';
 import type { Collider, SolidDef } from '../src/game/types';
 import { TICK } from '../src/game/types';
 import { arena, cmd } from './arena';
@@ -100,5 +100,24 @@ describe('wall jump', () => {
   });
   it('plain walls only give a normal jump', () => {
     expect(climb(false)).toBeLessThan(2.6);
+  });
+});
+
+describe('keeping limbs out of walls', () => {
+  const wallJump = makeCollider([2, 0, -5], [3, 6, 5]);
+  it('slides the figure back until the furthest hand touches the wall', () => {
+    const p = limbPush([v3(2.4, 1, 0), v3(1.5, 1, 0)], v3(1.66, 0, 0), [wallJump], 0.05);
+    expect(p.x).toBeCloseTo(-0.45);
+    expect(p.z).toBe(0);
+  });
+  it('does nothing when no limb is inside', () => {
+    expect(limbPush([v3(1.8, 1, 0)], v3(1.4, 0, 0), [wallJump], 0.05)).toEqual({ x: 0, z: 0 });
+  });
+  it('leaves hands on top of a ledge and bodies standing on it alone', () => {
+    expect(limbPush([v3(2.4, 5.98, 0)], v3(1.66, 4.4, 0), [wallJump], 0.05)).toEqual({ x: 0, z: 0 });
+    expect(limbPush([v3(2.4, 5.5, 0)], v3(2.5, 6, 0), [wallJump], 0.05)).toEqual({ x: 0, z: 0 });
+  });
+  it('never moves the figure further than an arm', () => {
+    expect(limbPush([v3(2.95, 1, 0)], v3(1.66, 0, 0), [wallJump], 0.05).x).toBe(-0.6);
   });
 });
