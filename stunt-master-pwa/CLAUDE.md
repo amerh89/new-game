@@ -1,0 +1,74 @@
+# Stunt Master: Chinatown, notes for Claude
+
+Vite + strict TypeScript + Three.js + Vitest. Static PWA for iPhone (landscape Safari, touch and DualSense).
+This folder is self-contained: never edit other folders in the repository for this game.
+
+## Commands
+
+`npm run dev`, `npm run typecheck`, `npm test`, `npm run build`, `npm run preview`.
+`node scripts/make-font.mjs` and `node scripts/make-icons.mjs` regenerate the font and the icons.
+
+## Architecture
+
+The simulation knows nothing about the browser. It runs at a fixed 60 Hz and emits events that the outer layers play.
+
+```
+Input ----> Engine ----> World.step(command) ----> events ----> Renderer / GameAudio / Hud
+(keys,      (loop,        Player, ai, combat,       sfx, fx,
+ touch,      camera,      physics (pure, seeded)    shake, popup,
+ gamepad)    screens)                               levelClear, gameOver
+```
+
+| File | Role |
+| --- | --- |
+| `src/game/types.ts` | Every shared type. `TICK` is 1/60 s |
+| `src/game/physics.ts` | Capsule against boxes and ramps, ledges, wall contact |
+| `src/game/combat.ts` | Move data, combo tree, input buffer, charge, hit test, grade |
+| `src/game/player.ts`, `ai.ts` | State machines for Jack and the goons |
+| `src/game/world.ts` | Owns one run: encounters, items, props, pickups, checkpoints, lives |
+| `src/game/levelData.ts` | Level 1 as plain data |
+| `src/game/engine.ts` | Fixed step, camera rail, title flyover, screen changes |
+| `src/game/renderer.ts`, `entities.ts`, `poses.ts`, `textures.ts` | All Three.js drawing |
+| `src/game/input.ts`, `audio.ts`, `save.ts` | Devices and cheats, synthesised sound, localStorage |
+| `src/ui/hud.ts`, `style.css` | HUD, touch controls, menus |
+
+Rules that keep it working:
+
+- No `window`, `document` or Three.js in `world`, `player`, `ai`, `combat` or `physics`. Tests run them in plain Node.
+- Randomness in the simulation goes through the world's seeded generator, never `Math.random`.
+- Timing is counted in frames (60 per second). Buffer 11, charge 17, counter 13.
+- Coordinates: +X right, -Z away from the default camera, Y up. Rigs face +Z; pose angles are degrees.
+- `tests/bot.ts` finishes the level using controller input alone. If level geometry changes, `playthrough.test.ts` must
+  still pass; if it cannot, the level may be impossible for people too.
+- Look at the game after visual changes. `?debug` exposes `window.__stunt`; `engine.autopilot` can take the bot's commands.
+
+## Railway constraints (static Website, no container)
+
+- No `railway.json`, `railway.toml`, `start` script, `express` or `serve`.
+- `base: '/'`. Leave `server.host` at its default and never set `server.allowedHosts: true`.
+- Keep `public/_redirects` (`/* /index.html 200`, without `!`) and `public/_headers`.
+- Vite must stay at or above the patched release (8.3.7 on 8.3, 7.3.8 on 7.3).
+- Root Directory on Railway is `/stunt-master-pwa`.
+
+## PS1 button mapping (Gamepad API "standard" indexes)
+
+0 Cross jump, 1 Circle grab, 2 Square punch, 3 Triangle kick, 4 L1 counter, 5 R1 roll, 6 L2 status, 7 R2 strafe,
+9 Options pause, 12 to 15 D-pad, axes 0/1 left stick with a 0.18 radial deadzone.
+
+## iOS rules
+
+- Position anything near an edge with `--sat`, `--sar`, `--sab`, `--sal` (the safe-area insets).
+- Audio starts only inside a touch, click or key event. A gamepad press does not count in Safari.
+- Pause and suspend audio on `visibilitychange`; resume audio when the page returns.
+- Touch controls use Pointer Events with one `pointerId` per finger. Targets are 44 px or larger.
+- Centring the on-screen stick must not count as touch input, or controllers get kicked back to touch mode.
+- The service worker must never cache failures, or HTML served in place of a missing `/assets/` file.
+
+## Content rules
+
+Original names, art and sound only. No ROM assets, logos or real-person likenesses. No runtime downloads.
+
+## Roadmap
+
+Phase 2 Waterfront, Phase 3 Sewers and factory, Phase 4 Construction high-rise, Phase 5 Final showdown and polish.
+Add each as a new `LevelData` plus any new textures and enemy kinds.
