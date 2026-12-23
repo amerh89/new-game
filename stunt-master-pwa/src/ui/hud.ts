@@ -451,7 +451,7 @@ export class Hud {
       this.select(at);
     };
     return [
-      [`PICTURE <em>${s.render === 'ps1' ? 'CLASSIC PS1' : 'CRISP HD'}</em>`, flip('render')],
+      [`PICTURE <em>${s.render === 'ps1' ? 'CLASSIC PS1' : 'MODERN'}</em>`, flip('render')],
       [`MUSIC <em>${s.music ? 'ON' : 'OFF'}</em>`, flip('music')],
       [`SOUND <em>${s.sfx ? 'ON' : 'OFF'}</em>`, flip('sfx')],
     ];

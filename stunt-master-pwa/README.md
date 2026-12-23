@@ -3,8 +3,9 @@
 A PS1-style 3D martial-arts brawler and platformer that runs in the browser and installs to an iPhone Home Screen.
 This is **Phase 1**: one complete level, from the alley to the rooftop boss.
 
-Everything is original and made in code: characters, textures, signs, sounds, music and font. Nothing is downloaded at
-run time and there is no server or database.
+Characters, scenery, signs, sounds, music and font are original and made in code. Brick, stone, wood and metal surfaces are
+free CC0 scans from [Poly Haven](https://polyhaven.com), stored in `src/assets/materials`. Nothing comes from another site
+at run time and there is no server or database.
 
 ## The level
 
@@ -40,7 +41,7 @@ direction while throwing to choose where the goon goes.
 - All Dragons: L1, R2, L2, Square, Cross, Cross
 - On touch, tap the logo seven times quickly to unlock both.
 
-**Picture:** Pause or Options switches between *Classic PS1* (568x320, wobbling vertices, dithering) and *Crisp HD*.
+**Picture:** Pause or Options switches between *Modern* and *Classic PS1* (568x320, wobbling vertices, dithering).
 
 ## Run it on a computer
 

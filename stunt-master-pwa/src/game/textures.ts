@@ -404,7 +404,7 @@ export const textureAspect = (id: TextureId): number => PAINTERS[id].w / PAINTER
 
 // ---------------------------------------------------------------- brush glyphs
 /** Simple characters as strokes on a 10 x 10 grid, so signs never depend on device fonts. */
-const STROKES: Record<string, number[][]> = {
+export const STROKES: Record<string, number[][]> = {
   大: [[1, 3.6, 9, 3.6], [5, 0.8, 5, 3.6, 3.8, 6.4, 1, 9.2], [5, 3.6, 6.4, 6.6, 9.2, 9.2]],
   中: [[1.6, 2.8, 1.6, 6.6], [1.6, 2.8, 8.4, 2.8, 8.4, 6.6], [1.6, 6.4, 8.4, 6.4], [5, 0.5, 5, 9.6]],
   王: [[1.4, 1.5, 8.6, 1.5], [2, 5, 8, 5], [0.8, 8.8, 9.2, 8.8], [5, 1.5, 5, 8.8]],

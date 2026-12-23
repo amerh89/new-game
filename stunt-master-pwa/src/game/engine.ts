@@ -143,6 +143,7 @@ export class Engine {
     private readonly hud: Hud,
   ) {
     this.rail = new CameraRail(this.level);
+    renderer.setMode(save.data.settings.render);
     renderer.loadLevel(this.level);
     this.world = this.newWorld();
     input.onPress = (b) => this.onPress(b);
@@ -282,7 +283,7 @@ export class Engine {
         this.unlockCheat(a.id);
         break;
       case 'toggle':
-        if (a.key === 'render') s.render = s.render === 'ps1' ? 'hd' : 'ps1';
+        if (a.key === 'render') s.render = s.render === 'ps1' ? 'modern' : 'ps1';
         else s[a.key] = !s[a.key];
         this.save.write();
         this.applySettings();

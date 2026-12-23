@@ -19,6 +19,9 @@ import { groundBelow, limbPush } from './physics';
 import type { Player } from './player';
 import { poses, strikePhase, strikePose } from './poses';
 import type { Pose } from './poses';
+import { SUN_DIR } from './modern/light';
+import { Film } from './modern/post';
+import { ModernStage } from './modern/stage';
 import {
   arrowTexture,
   doorTexture,
@@ -34,11 +37,12 @@ import {
 import type { Collider, DecorDef, FxKind, LevelData, SolidDef, TextureId, Tuple3, Vec3 } from './types';
 import type { Enemy, World } from './world';
 
-export type RenderMode = 'ps1' | 'hd';
+/** 'modern' is the full look; 'ps1' keeps the 1999 picture as an option. */
+export type RenderMode = 'modern' | 'ps1';
 export const PS1_WIDTH = 568;
 export const PS1_HEIGHT = 320;
-const HD_MAX_DPR = 1.5;
-const HD_MIN_SCALE = 0.75;
+const MAX_DPR = 2;
+const MIN_SCALE = 0.85;
 
 export interface CameraView {
   pos: Vec3;
@@ -61,11 +65,32 @@ const POINT_VERT = `
     gl_PointSize = max(1.0, size * uScale / max(0.1, -mv.z));
   }`;
 const POINT_FRAG = `
-  varying vec4 vTint; varying float vShape;
+  varying vec4 vTint; varying float vShape; uniform float uStyle;
+  float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i), h21(i+vec2(1,0)), f.x), mix(h21(i+vec2(0,1)), h21(i+vec2(1,1)), f.x), f.y); }
   void main() {
     vec2 p = gl_PointCoord * 2.0 - 1.0;
     float r = length(p);
     float a = 1.0;
+    if (uStyle > 0.5) {
+      vec3 c = vTint.rgb;
+      if (vShape < 0.5) { a = 1.0 - smoothstep(0.55, 0.8, r + (vn(p * 3.0 + vTint.rg * 9.0) - 0.5) * 0.5); c *= 0.75; }
+      else if (vShape < 1.5) { a = pow(max(0.0, 1.0 - r), 2.2) * 0.8; c *= 1.5; }
+      else if (vShape < 2.5) {
+        float ang = atan(p.y, p.x);
+        float ray = pow(abs(sin(ang * 3.5 + vTint.g * 6.0)), 9.0) * 0.5 + pow(abs(sin(ang * 6.0 + 1.0)), 14.0) * 0.3;
+        a = smoothstep(1.0, 0.0, r / (0.26 + ray)); c = mix(c * 2.2, vec3(4.0, 3.4, 2.4), smoothstep(0.22, 0.0, r));
+      }
+      else if (vShape < 3.5) { a = smoothstep(0.7, 0.9, r) * (1.0 - smoothstep(0.92, 1.0, r)) * 0.7; c *= 2.2; }
+      else {
+        float n = vn(p * 1.7 + vTint.a * 3.0) * 0.6 + vn(p * 4.1 + 5.0) * 0.4;
+        a = smoothstep(1.0, 0.1, r + (n - 0.5) * 0.9) * 0.55; c *= 0.55;
+      }
+      a *= vTint.a;
+      if (a < 0.004) discard;
+      gl_FragColor = vec4(c, a);
+      return;
+    }
     if (vShape < 0.5) a = 1.0;                                             // chip
     else if (vShape < 1.5) a = pow(max(0.0, 1.0 - r), 1.7);                // glow
     else if (vShape < 2.5) {                                               // comic burst
@@ -106,6 +131,7 @@ class Points {
     readonly max: number,
     additive: boolean,
     scale: { value: number },
+    style: { value: number },
   ) {
     this.pos = new Float32Array(max * 3);
     this.size = new Float32Array(max);
@@ -118,7 +144,7 @@ class Points {
     const mat = new THREE.ShaderMaterial({
       vertexShader: POINT_VERT,
       fragmentShader: POINT_FRAG,
-      uniforms: { uScale: scale },
+      uniforms: { uScale: scale, uStyle: style },
       transparent: true,
       depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
@@ -305,7 +331,15 @@ export class Renderer {
   private readonly postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly post: THREE.ShaderMaterial;
   mode: RenderMode = 'ps1';
-  private hdScale = HD_MAX_DPR;
+  private level: LevelData | null = null;
+  private stage: ModernStage | null = null;
+  private built: { level: LevelData; stage: ModernStage; sky: THREE.Texture } | null = null;
+  /** Set when a device cannot keep up even at the lowest resolution. */
+  private lite = false;
+  private readonly film: Film;
+  /** Lights and backdrop of the PS1 picture. */
+  private readonly classic = new THREE.Group();
+  private hdScale = MAX_DPR;
   private slow = 0;
   private fast = 0;
 
@@ -313,8 +347,9 @@ export class Renderer {
   private readonly lamps: THREE.PointLight[] = [];
   private lampSpots: THREE.Vector3[] = [];
   private readonly pointScale = { value: 300 };
-  private readonly solidFx = new Points(260, false, this.pointScale);
-  private readonly glowFx = new Points(320, true, this.pointScale);
+  private readonly pointStyle = { value: 0 };
+  private readonly solidFx = new Points(260, false, this.pointScale, this.pointStyle);
+  private readonly glowFx = new Points(320, true, this.pointScale, this.pointStyle);
   private readonly tags = new Map<string, THREE.Object3D[]>();
   private readonly staticRoot = new THREE.Group();
   private readonly dynRoot = new THREE.Group();
@@ -323,6 +358,12 @@ export class Renderer {
   private water: THREE.MeshLambertMaterial | null = null;
   private arrows!: THREE.MeshBasicMaterial;
   private readonly shadowMat = new THREE.MeshBasicMaterial({ color: 0x1c0a18, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  /** Soft contact shadow under the feet for the modern look. */
+  private readonly softShadow = new THREE.ShaderMaterial({
+    vertexShader: 'varying vec2 vP; void main(){ vP = position.xz / 0.46; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'varying vec2 vP; void main(){ float r = length(vP); gl_FragColor = vec4(0.02, 0.008, 0.03, 0.6 * pow(max(0.0, 1.0 - r), 1.4)); }',
+    transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2,
+  });
   private readonly shadowGeo = new THREE.CircleGeometry(0.46, 12).rotateX(-Math.PI / 2);
 
   private world: World | null = null;
@@ -349,9 +390,7 @@ export class Renderer {
     this.gl.info.autoReset = false;
     this.target = this.makeTarget(PS1_WIDTH, PS1_HEIGHT, 0);
 
-    this.scene.background = HAZE.clone();
-    this.scene.fog = new THREE.Fog(HAZE, 17, 78);
-    this.scene.add(new THREE.HemisphereLight('#ffe0c0', '#8a5a78', 2.1));
+    this.classic.add(new THREE.HemisphereLight('#ffe0c0', '#8a5a78', 2.1));
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
     const c = this.sun.shadow.camera;
@@ -361,14 +400,16 @@ export class Renderer {
     c.far = 46;
     this.sun.shadow.bias = -0.0012;
     this.sun.shadow.normalBias = 0.035;
-    this.scene.add(this.sun, this.sun.target);
+    this.classic.add(this.sun, this.sun.target);
+    this.scene.add(this.classic);
     for (let i = 0; i < 3; i++) {
       const l = new THREE.PointLight('#ff9a4a', 0, 10, 1.5);
       this.lamps.push(l);
-      this.scene.add(l);
+      this.classic.add(l);
     }
     this.scene.add(this.staticRoot, this.dynRoot, this.solidFx.mesh, this.glowFx.mesh);
 
+    this.film = new Film(this.flashColor);
     this.post = new THREE.ShaderMaterial({
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
       fragmentShader: POST_FRAG,
@@ -399,9 +440,14 @@ export class Renderer {
 
   // ------------------------------------------------------------- sizing
   setMode(mode: RenderMode): void {
+    const changed = this.mode !== mode;
     this.mode = mode;
-    this.hdScale = Math.min(HD_MAX_DPR, window.devicePixelRatio || 1);
+    this.hdScale = Math.min(1.6, window.devicePixelRatio || 1);
     this.resize();
+    if (changed && this.level) {
+      this.loadLevel(this.level);
+      if (this.world) this.setWorld(this.world);
+    }
   }
 
   resize(): void {
@@ -420,6 +466,10 @@ export class Renderer {
     }
     (this.post.uniforms.uRes!.value as THREE.Vector2).set(tw, th);
     this.post.uniforms.uPs1!.value = classic ? 1 : 0;
+    if (!classic) {
+      this.film.resize(tw, th);
+      this.stage?.resize(tw, th);
+    }
     snapUniform.value.set(classic ? PS1_WIDTH / 2 : 0, classic ? PS1_HEIGHT / 2 : 0);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
@@ -427,7 +477,7 @@ export class Renderer {
 
   /** Crisp HD lowers its resolution when frames run long, and recovers slowly. */
   private adapt(dt: number): void {
-    if (this.mode !== 'hd') return;
+    if (this.mode !== 'modern') return;
     if (dt > 1 / 45) {
       this.slow++;
       this.fast = 0;
@@ -435,11 +485,14 @@ export class Renderer {
       this.fast++;
       if (this.slow > 0) this.slow -= 0.5;
     }
-    const cap = Math.min(HD_MAX_DPR, window.devicePixelRatio || 1);
-    if (this.slow > 40 && this.hdScale > HD_MIN_SCALE) {
-      this.hdScale = Math.max(HD_MIN_SCALE, this.hdScale - 0.25);
+    const cap = Math.min(MAX_DPR, window.devicePixelRatio || 1);
+    if (this.slow > 40 && this.hdScale > MIN_SCALE) {
+      this.hdScale = Math.max(MIN_SCALE, this.hdScale - 0.25);
       this.slow = 0;
       this.resize();
+    } else if (this.slow > 90 && !this.lite) {
+      this.lite = true;
+      this.slow = 0;
     } else if (this.fast > 1800 && this.hdScale < cap) {
       this.hdScale = Math.min(cap, this.hdScale + 0.25);
       this.fast = 0;
@@ -453,6 +506,38 @@ export class Renderer {
 
   // ------------------------------------------------------------- level
   loadLevel(level: LevelData): void {
+    this.level = level;
+    if (this.stage) this.staticRoot.remove(this.stage.root); // kept, because it takes a moment to build
+    this.staticRoot.traverse((o) => {
+      if (o instanceof THREE.Mesh || o instanceof THREE.Points) o.geometry.dispose();
+    });
+    this.staticRoot.clear();
+    this.tags.clear();
+    this.lampSpots = [];
+    this.water = null;
+    const modern = this.mode === 'modern';
+    this.classic.visible = !modern;
+    this.pointStyle.value = modern ? 1 : 0;
+    if (modern) {
+      this.scene.background = null;
+      this.scene.fog = null;
+      if (!this.built || this.built.level !== level) {
+        const fresh = new ModernStage(this.gl);
+        this.built = { level, stage: fresh, sky: fresh.environment() };
+        fresh.build(level);
+      }
+      const st = (this.stage = this.built.stage);
+      this.scene.environment = this.built.sky;
+      this.staticRoot.add(st.root, st.sun, st.sun.target);
+      for (const [k, v] of st.tags) this.tags.set(k, v);
+      this.addHalos(st.halos);
+      st.resize(this.target.width, this.target.height);
+      return;
+    }
+    this.stage = null;
+    this.scene.environment = null;
+    this.scene.background = HAZE.clone();
+    this.scene.fog = new THREE.Fog(HAZE, 17, 78);
     const batches = new Batches();
     const texMat = (id: TextureId): (() => THREE.Material) => () => ps1(new THREE.MeshLambertMaterial({ map: texture(id), vertexColors: true }));
     for (const s of level.solids) {
@@ -488,7 +573,7 @@ export class Renderer {
     sky.repeat.set(4, 3);
     sky.offset.set(0.675, -1);
     this.skyline.renderOrder = -10;
-    this.scene.add(this.skyline);
+    this.staticRoot.add(this.skyline);
   }
 
   private buildDecor(decor: DecorDef[], batches: Batches): void {
@@ -655,7 +740,11 @@ export class Renderer {
         }
       }
     }
-    // All soft glows in one draw call.
+    this.addHalos(glowSpots);
+  }
+
+  /** All soft glows around lamps, in one draw call. */
+  private addHalos(glowSpots: { p: Tuple3; size: number; color: string; a: number }[]): void {
     const n = glowSpots.length;
     const g = new THREE.BufferGeometry();
     const c = new THREE.Color();
@@ -677,23 +766,29 @@ export class Renderer {
     this.walls = w.colliders.filter((c) => !furniture.has(c));
     for (const a of this.foes.values()) this.dropActor(a);
     this.foes.clear();
+    this.stage?.untrackAll();
+    const st = this.stage;
     if (this.hero) this.dropActor(this.hero);
-    this.hero = this.makeActor(heroRig());
+    this.hero = this.makeActor(heroRig(st ? (l) => st.body(l, w.player.body.pos) : undefined));
     this.dynRoot.clear();
     this.dynRoot.add(this.hero.rig.root, this.hero.shadow);
     this.props.clear();
     this.items.clear();
     this.pickups.clear();
+    for (const o of [...this.gates.values(), ...this.swings]) o.traverse((q) => q instanceof THREE.Mesh && q.geometry.dispose());
     this.gates.clear();
     this.swings.length = 0;
     for (const p of w.props) {
-      const m = propMesh(p.def.kind);
+      const m = st ? st.propMesh(p.def.kind, st.track(p.pos)) : propMesh(p.def.kind);
       this.props.set(p.id, m);
       this.dynRoot.add(m);
     }
     for (const g of w.gates) {
       const s: SolidDef = { min: g.def.min, max: g.def.max, tile: 1.4 };
-      const m = new THREE.Mesh(solidGeometry(s, 'sides', g.def.tex), ps1(new THREE.MeshLambertMaterial({ map: texture(g.def.tex), vertexColors: true })));
+      const middle: Vec3 = { x: (s.min[0] + s.max[0]) / 2 - 0.4, y: s.min[1] + 0.6, z: (s.min[2] + s.max[2]) / 2 };
+      const m = st
+        ? st.gateMesh(s, g.def.tex, st.track(middle))
+        : new THREE.Mesh(solidGeometry(s, 'sides', g.def.tex), ps1(new THREE.MeshLambertMaterial({ map: texture(g.def.tex), vertexColors: true })));
       m.castShadow = true;
       this.gates.set(g.def.id, m);
       this.dynRoot.add(m);
@@ -707,8 +802,10 @@ export class Renderer {
           beam([0, 0, 0], [x * s.def.size[0] * 0.46, -s.def.length + s.def.size[1] / 2, z * s.def.size[2] * 0.46], 0.05, '#e8c98a'),
         ),
       );
-      g.add(new THREE.Mesh(ropes, partMaterial));
-      const crate = new THREE.Mesh(new THREE.BoxGeometry(...s.def.size), ps1(new THREE.MeshLambertMaterial({ map: texture('crate') })));
+      const probe = st?.track({ x: s.def.pivot[0], y: s.def.pivot[1] - s.def.length, z: s.def.pivot[2] });
+      const ropeMat = st ? new THREE.MeshBasicMaterial({ color: '#6b4c34' }) : partMaterial;
+      g.add(new THREE.Mesh(ropes, ropeMat));
+      const crate = st && probe ? st.crateMesh(...s.def.size, probe) : new THREE.Mesh(new THREE.BoxGeometry(...s.def.size), ps1(new THREE.MeshLambertMaterial({ map: texture('crate') })));
       crate.castShadow = crate.receiveShadow = true;
       crate.name = 'crate';
       crate.position.y = -s.def.length;
@@ -719,10 +816,12 @@ export class Renderer {
     this.solidFx.list.length = 0;
     this.glowFx.list.length = 0;
     this.shake = this.flash = 0;
+    // Prepare every shader now rather than the first time something comes into view.
+    if (st) this.gl.compile(this.scene, this.camera);
   }
 
   private makeActor(rig: Rig): Actor {
-    const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
+    const shadow = new THREE.Mesh(this.shadowGeo, this.stage ? this.softShadow : this.shadowMat);
     shadow.renderOrder = 1;
     return { rig, shadow, run: 0, stars: null, push: { x: 0, z: 0 } };
   }
@@ -823,6 +922,10 @@ export class Renderer {
       cam.fov = fov;
       cam.updateProjectionMatrix();
     }
+    if (this.stage) {
+      this.renderModern(this.stage, view, dt);
+      return;
+    }
     this.skyline.position.set(cam.position.x, cam.position.y * 0.72 + 17, cam.position.z);
     this.skyline.rotation.y = cam.position.x * 0.0006;
 
@@ -869,6 +972,38 @@ export class Renderer {
     this.gl.render(this.postScene, this.postCam);
   }
 
+  private renderModern(st: ModernStage, view: CameraView, dt: number): void {
+    const cam = this.camera;
+    cam.updateMatrixWorld();
+    const texel = 30 / 2048;
+    const snap = (v: number): number => Math.round(v / texel) * texel;
+    st.sun.target.position.set(snap(view.look.x), snap(view.look.y), snap(view.look.z));
+    st.sun.position.copy(st.sun.target.position).addScaledVector(SUN_DIR, 34);
+    // Steam breathes out of grates and pots near the camera.
+    for (const v of st.vents) {
+      if (Math.hypot(v.x - view.look.x, v.z - view.look.z) < 16 && Math.random() < dt * 5) {
+        const life = 2.2 + Math.random();
+        this.solidFx.add({
+          life, max: life, p: new THREE.Vector3(v.x + (Math.random() - 0.5) * 0.5, v.y, v.z + (Math.random() - 0.5) * 0.5), v: new THREE.Vector3(0.12, 0.55 + Math.random() * 0.3, 0), size: 0.5, grow: 0.75, gravity: -0.05,
+          color: new THREE.Color('#ffd8c0'), shape: 4, alpha: 0.2,
+        });
+      }
+    }
+    this.solidFx.update(dt);
+    this.glowFx.update(dt);
+    this.pointScale.value = this.target.height / (2 * Math.tan((cam.fov * Math.PI) / 360));
+    this.flash = Math.max(0, this.flash - dt * 2.4);
+    st.update(dt, cam);
+    this.gl.info.reset();
+    const floor = this.world ? groundBelow(this.walls, view.look.x, view.look.y + 0.5, view.look.z) : 0;
+    if (this.lite) st.stillWater();
+    else st.reflect(this.scene, cam, floor ?? 0, [this.solidFx.mesh]);
+    this.gl.setRenderTarget(this.target);
+    this.gl.clear();
+    this.gl.render(this.scene, cam);
+    this.film.render(this.gl, this.target, this.time, this.flash, this.fade);
+  }
+
   private syncWorld(w: World, alpha: number, dt: number): void {
     const frozen = w.hitstop > 0;
     const adt = frozen ? dt * 0.15 : dt;
@@ -891,7 +1026,8 @@ export class Renderer {
     for (const e of w.enemies) {
       let a = this.foes.get(e);
       if (!a) {
-        a = this.makeActor(enemyRig(e.def.kind, e.id));
+        const st = this.stage;
+        a = this.makeActor(enemyRig(e.def.kind, e.id, st ? (l) => st.body(l, e.body.pos) : undefined));
         this.foes.set(e, a);
         this.dynRoot.add(a.rig.root, a.shadow);
       }
@@ -943,7 +1079,7 @@ export class Renderer {
     for (const i of w.items) {
       let m = this.items.get(i.id);
       if (!m) {
-        m = weaponMesh(i.kind);
+        m = this.stage ? this.stage.weaponMesh(i.kind, this.stage.track(i.body.pos)) : weaponMesh(i.kind);
         this.items.set(i.id, m);
         this.dynRoot.add(m);
       }

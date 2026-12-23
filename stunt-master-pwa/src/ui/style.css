@@ -77,6 +77,23 @@ button {
   touch-action: manipulation;
 }
 
+#loading {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 18px;
+  background: linear-gradient(#2c1a34, #7d3f4a);
+  color: var(--gold);
+  font-size: 26px;
+  transition: opacity 0.5s;
+}
+#loading.gone { opacity: 0; pointer-events: none; }
+#loading p { margin: 0; }
+#loading div { width: 220px; height: 8px; background: rgba(0, 0, 0, 0.4); }
+#loading i { display: block; height: 100%; background: var(--gold); transform: scaleX(0); transform-origin: left; transition: transform 0.2s; }
+
 /* ------------------------------------------------ in-game HUD */
 .play {
   position: absolute;
@@ -315,7 +332,7 @@ kbd.t { color: #fff; }
 
 .sound-note {
   position: absolute;
-  top: calc(var(--sat) + var(--u) * 14);
+  bottom: calc(var(--sab) + var(--u) * 16);
   left: 50%;
   transform: translateX(-50%);
   padding: calc(var(--u) * 1.4) calc(var(--u) * 3);

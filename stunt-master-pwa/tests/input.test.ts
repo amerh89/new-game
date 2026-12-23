@@ -70,18 +70,23 @@ describe('save file', () => {
   it('remembers settings, cheats and best results', () => {
     const store = memory();
     const a = new SaveFile(store);
-    a.data.settings.render = 'hd';
+    a.data.settings.render = 'ps1';
     a.data.cheats.levelSelect = true;
     a.record('chinatown', { grade: 'A', dragons: 7, gold: false, seconds: 200 });
     a.record('chinatown', { grade: 'C', dragons: 10, gold: true, seconds: 300 });
     const b = new SaveFile(store).data;
-    expect(b.settings.render).toBe('hd');
+    expect(b.settings.render).toBe('ps1');
     expect(b.cheats.levelSelect).toBe(true);
     expect(b.records.chinatown).toEqual({ grade: 'A', dragons: 10, gold: true, seconds: 200 });
   });
+  it('moves saves from before the new look over to it once', () => {
+    const old = JSON.stringify({ version: 1, settings: { render: 'ps1', sfx: false, music: true } });
+    const s = new SaveFile({ getItem: () => old, setItem: () => {} }).data.settings;
+    expect(s).toEqual({ render: 'modern', sfx: false, music: true });
+  });
   it('survives corrupt or missing storage', () => {
-    expect(new SaveFile({ getItem: () => '{oops', setItem: () => {} }).data.settings.render).toBe('ps1');
-    expect(new SaveFile(null).data.settings.render).toBe('ps1');
+    expect(new SaveFile({ getItem: () => '{oops', setItem: () => {} }).data.settings.render).toBe('modern');
+    expect(new SaveFile(null).data.settings.render).toBe('modern');
     const full = new SaveFile({ getItem: () => null, setItem: () => { throw new Error('quota'); } });
     expect(() => full.write()).not.toThrow();
   });
