@@ -79,7 +79,8 @@ const ARCH_R = 26.5;
 const ORBIT_IN_R = 21.8;
 
 // ---- shared cabinet parts ---------------------------------------------------
-export const LANE_X = [20.15, 25.45, 30.75];
+/** top lane centres (the table can bring its own; see selectTable) */
+export let LANE_X = [20.15, 25.45, 30.75];
 
 export const SLINGS = [
   { id: 'slingL', a: [8.6, 32] as [number, number], b: [8.6, 24.5] as [number, number], c: [14.0, 21.3] as [number, number] },
@@ -87,7 +88,7 @@ export const SLINGS = [
 ];
 
 // ---- spinner (left orbit) --------------------------------------------------
-export const SPINNER = { id: 'spinner', ax: 0.9, ay: 60, bx: 4.9, by: 60 };
+export let SPINNER = { id: 'spinner', ax: 0.9, ay: 60, bx: 4.9, by: 60 };
 
 // ---- one-way plunger gate --------------------------------------------------------
 export const GATE = { a: [49.5, 80] as [number, number], b: [53.5, 83] as [number, number] };
@@ -174,7 +175,11 @@ const RAMP_R_SMOOTH = smoothRamp(RAMP_R_PTS);
 // ---------------------------------------------------------------------------
 
 export type Bumper = { id: string; x: number; y: number; r: number };
-export type Target = { id: string; a: [number, number]; b: [number, number]; cx: number; cy: number };
+export type Target = {
+  id: string; a: [number, number]; b: [number, number]; cx: number; cy: number;
+  /** set on targets placed by hand: the direction the face points (radians) */
+  faceAngle?: number;
+};
 export type Standup = Target & { face: number };
 export type Drop = Target & { angle: number };
 
@@ -194,6 +199,16 @@ export let SATELLITE: Standup = { id: 'satellite', a: [0, 0], b: [0, 0], cx: 0, 
 export let SATELLITE_ACROSS = false;
 /** the table's extra mystery scoop, if it has one */
 export let SCOOP: { x: number; y: number; r: number; ejectDeg: number; name: string } | null = null;
+/** the table's portal: a second hole that locks balls for multiball */
+export let PORTAL: { x: number; y: number; r: number; ejectDeg: number; name: string } | null = null;
+/** the table's upper mini-flipper, worked by the left button */
+export let MINI_FLIPPER: { px: number; py: number; rest: number; up: number; len: number } | null = null;
+/** the round bash toy that stands in for the satellite target */
+export let BASH_TOY: { x: number; y: number; r: number } | null = null;
+/** the captive ball and its short lane */
+export let CAPTIVE: { x: number; y: number; name: string } | null = null;
+/** centre and radius of the mission light ring */
+export let RING_AT = { x: 25, y: 64, r: 6 };
 /** rank names in capitals, as printed on the playfield ladder */
 export let RANK_NAMES: string[] = [];
 export const RANK_Y = (i: number) => 24.2 + i * 3.0;
@@ -204,6 +219,15 @@ function wall(pts: [number, number][], r: number, style: WallStyle, layer = 0, h
 
 function ins(id: string, x: number, y: number, shape: InsertDef['shape'], size: number, rot: number, color: string) {
   inserts.push({ id, x, y, shape, size, rot, color });
+}
+
+/** a target placed by hand: a short face of half-length hw, pointing along `face` */
+function placedTarget(id: string, t: { x: number; y: number; face: number }, hw: number): Target {
+  const tx = -Math.sin(t.face), ty = Math.cos(t.face);
+  return {
+    id, cx: t.x, cy: t.y, faceAngle: t.face,
+    a: [t.x - tx * hw, t.y - ty * hw], b: [t.x + tx * hw, t.y + ty * hw],
+  };
 }
 
 function construct(spec: TableSpec) {
@@ -243,23 +267,46 @@ function construct(spec: TableSpec) {
   wall(arc(ARCH_C[0], ARCH_C[1], ORBIT_IN_R, 40, 8, 7), 0.4, 'guide', 0, 2.8);
 
   // ---- top lanes ---------------------------------------------------------------
-  for (const x of [17.5, 22.8, 28.1, 33.4]) wall([[x, 92], [x, 97]], 0.4, 'lane', 0, 2.2);
+  LANE_X = spec.lanes ? [...spec.lanes.x] : [20.15, 25.45, 30.75];
+  {
+    const half = (LANE_X[1] - LANE_X[0]) / 2;
+    for (const x of [LANE_X[0] - half, ...LANE_X.map((l) => l + half)]) wall([[x, 92], [x, 97]], 0.4, 'lane', 0, 2.2);
+  }
+  {
+    const sy = spec.spinnerY ?? 60;
+    SPINNER = { id: 'spinner', ax: 0.9, ay: sy, bx: 4.9, by: sy };
+  }
+  MINI_FLIPPER = spec.miniFlipper ? { ...spec.miniFlipper } : null;
+  PORTAL = spec.portal ? { ...spec.portal } : null;
+  BASH_TOY = spec.bashToy ? { ...spec.bashToy } : null;
+  CAPTIVE = spec.captive ? { ...spec.captive } : null;
+  // extra rails the table adds so no ball can come to rest between two parts
+  for (const c of spec.caps ?? []) wall(c, 0.4, 'guide', 0, 2.4);
+  if (CAPTIVE) {
+    // the captive ball's lane: two short rails and a backstop above the ball
+    const { x, y } = CAPTIVE;
+    wall([[x - 1.95, y - 1.4], [x - 1.95, y + 5.6]], 0.4, 'guide', 0, 2.4);
+    wall([[x + 1.95, y - 1.4], [x + 1.95, y + 5.6]], 0.4, 'guide', 0, 2.4);
+    wall([[x - 1.95, y + 5.6], [x + 1.95, y + 5.6]], 0.4, 'back', 0, 2.4);
+  }
 
   // ---- bumpers, saucer, mission targets -----------------------------------------
   BUMPERS = spec.bumpers.map((b) => ({ ...b }));
   BLACK_HOLE = { ...spec.hole };
   const H = BLACK_HOLE;
   const mtY = H.y - spec.missionTarget.dy;
-  MISSION_TARGETS = [H.x - spec.missionTarget.dx, H.x + spec.missionTarget.dx].map((x, i) => ({
-    id: `missionT${i}`, a: [x - 1.3, mtY] as [number, number], b: [x + 1.3, mtY] as [number, number], cx: x, cy: mtY,
-  }));
+  MISSION_TARGETS = spec.missionTargetsAt
+    ? spec.missionTargetsAt.map((t, i) => placedTarget(`missionT${i}`, t, 1.3))
+    : [H.x - spec.missionTarget.dx, H.x + spec.missionTarget.dx].map((x, i) => ({
+      id: `missionT${i}`, a: [x - 1.3, mtY] as [number, number], b: [x + 1.3, mtY] as [number, number], cx: x, cy: mtY,
+    }));
 
   // ---- drop targets ---------------------------------------------------------------
   const DB_A = spec.dropA, DB_B = spec.dropB;
   const dbLen = Math.hypot(DB_B[0] - DB_A[0], DB_B[1] - DB_A[1]);
   const dbDir = [(DB_B[0] - DB_A[0]) / dbLen, (DB_B[1] - DB_A[1]) / dbLen];
   DROP_NORMAL = [-dbDir[1], dbDir[0]]; // faces left/down
-  if (DROP_NORMAL[0] > 0) DROP_NORMAL = [-DROP_NORMAL[0], -DROP_NORMAL[1]];
+  if (spec.dropsFaceRight ? DROP_NORMAL[0] < 0 : DROP_NORMAL[0] > 0) DROP_NORMAL = [-DROP_NORMAL[0], -DROP_NORMAL[1]];
   const dropCount = spec.dropCount ?? 3;
   // three targets keep the original spacing; a longer bank packs them a little tighter
   const dStep = dropCount === 3 ? 3.85 : (dbLen - 1.4) / dropCount;
@@ -285,12 +332,17 @@ function construct(spec: TableSpec) {
   }
 
   // ---- standup targets + satellite (pearl) ---------------------------------------------
-  STANDUPS = spec.standupYs.map((y, i) => ({
-    id: `standup${i}`, a: [6.0, y - 1.3] as [number, number], b: [6.0, y + 1.3] as [number, number], cx: 6.0, cy: y, face: 1,
-  }));
+  STANDUPS = spec.standupsAt
+    ? spec.standupsAt.map((t, i) => ({ ...placedTarget(`standup${i}`, t, 1.3), face: Math.cos(t.face) >= 0 ? 1 : -1 }))
+    : spec.standupYs.map((y, i) => ({
+      id: `standup${i}`, a: [6.0, y - 1.3] as [number, number], b: [6.0, y + 1.3] as [number, number], cx: 6.0, cy: y, face: 1,
+    }));
   const sy = spec.satelliteY;
   SATELLITE_ACROSS = !!spec.satelliteAt;
-  if (spec.satelliteAt) {
+  if (BASH_TOY) {
+    const { x, y, r } = BASH_TOY;
+    SATELLITE = { id: 'satellite', a: [x - r, y], b: [x + r, y], cx: x, cy: y, face: -1 };
+  } else if (spec.satelliteAt) {
     const { x, y } = spec.satelliteAt;
     SATELLITE = { id: 'satellite', a: [x - 1.8, y], b: [x + 1.8, y], cx: x, cy: y, face: -1 };
   } else {
@@ -302,14 +354,15 @@ function construct(spec: TableSpec) {
   RAMPS = [
     {
       id: 'rampL', layer: 1, name: spec.ramps.rampL.name, color: spec.ramps.rampL.color, width: 4.3,
-      pts: RAMP_L_SMOOTH.map((p) => ({ ...p })),
+      pts: (spec.rampRoutes ? smoothRamp(spec.rampRoutes.rampL) : RAMP_L_SMOOTH).map((p) => ({ ...p })),
     },
     {
       id: 'rampR', layer: 2, name: spec.ramps.rampR.name, color: spec.ramps.rampR.color, width: 4.3,
-      pts: RAMP_R_SMOOTH.map((p) => ({ ...p })),
-      tube: [spec.ramps.rampR.tube[0] * 5, Math.min(RAMP_R_SMOOTH.length - 1, spec.ramps.rampR.tube[1] * 5)],
+      pts: (spec.rampRoutes ? smoothRamp(spec.rampRoutes.rampR) : RAMP_R_SMOOTH).map((p) => ({ ...p })),
+      tube: spec.wireRamps ? undefined : [spec.ramps.rampR.tube[0] * 5, Math.min(RAMP_R_SMOOTH.length - 1, spec.ramps.rampR.tube[1] * 5)],
     },
   ];
+  RING_AT = spec.ringAt ? { ...spec.ringAt } : { x: BLACK_HOLE.x, y: BLACK_HOLE.y, r: BLACK_HOLE.ringR };
 
   // ---- inserts (playfield lights) ---------------------------------------------
   // rank ladder up the centre
@@ -317,7 +370,7 @@ function construct(spec: TableSpec) {
   // mission ring around the saucer
   for (let i = 0; i < 9; i++) {
     const a = Math.PI / 2 + (i / 9) * Math.PI * 2;
-    ins(`mission${i}`, H.x + Math.cos(a) * H.ringR, H.y + Math.sin(a) * H.ringR, 'tri', 0.95, a - Math.PI / 2, C.mission);
+    ins(`mission${i}`, RING_AT.x + Math.cos(a) * RING_AT.r, RING_AT.y + Math.sin(a) * RING_AT.r, 'tri', 0.95, a - Math.PI / 2, C.mission);
   }
   const holeArrow: [number, number] = [H.x, H.y - 7.8];
   ins('shootAgain', 25, 19.6, 'star', 1.5, 0, C.danger);
@@ -332,13 +385,17 @@ function construct(spec: TableSpec) {
   // outer ring of chasing lights around the saucer (skipping spots covered by bumpers and targets)
   for (let i = 0; i < 28; i++) {
     const a = (i / 28) * Math.PI * 2;
-    const x = H.x + Math.cos(a) * 9.4, y = H.y + Math.sin(a) * 9.4;
+    const ringOut = RING_AT.r + 3.4;
+    const x = RING_AT.x + Math.cos(a) * ringOut, y = RING_AT.y + Math.sin(a) * ringOut;
     const blocked = [
       ...BUMPERS.map((b) => [b.x, b.y, b.r + 1.2]),
       ...MISSION_TARGETS.map((m) => [m.cx, m.cy, 2.2]),
       [holeArrow[0], holeArrow[1], 1.8],
       [SATELLITE.cx, SATELLITE.cy, 3],
       ...(SCOOP ? [[SCOOP.x, SCOOP.y, SCOOP.r + 2.6]] : []),
+      ...RAMPS.map((r) => [r.pts[0].x, r.pts[0].y, 4.6]),
+      ...STANDUPS.map((st) => [st.cx, st.cy, 2.0]),
+      [BLACK_HOLE.x, BLACK_HOLE.y, BLACK_HOLE.r + 2.4],
     ].some(([bx, by, br]) => Math.hypot(x - bx, y - by) < br) || x > 47.5 || x < 15.2;
     if (!blocked) ins(`ring${i}`, x, y, 'circle', 0.42, 0, i % 2 ? C.ringA : C.ringB);
   }
@@ -363,12 +420,18 @@ function construct(spec: TableSpec) {
   ins('extraBall', 19.0, 52.0, 'circle', 1.1, 0, C.gold);
   ins('jackpot', 31.0, 52.0, 'star', 1.3, 0, C.jackpot);
   ins('kickback', 2.6, 22.5, 'arrow', 1.3, 0, C.gold);
-  for (let i = 0; i < 3; i++) ins(`lane${i}`, LANE_X[i], 93.2, 'circle', 0.95, 0, C.lane);
+  LANE_X.forEach((x, i) => ins(`lane${i}`, x, 93.2, 'circle', spec.lanes?.letters ? 1.15 : 0.95, 0, C.lane));
   for (let i = 0; i < 4; i++) ins(`mult${i}`, 19.8 + i * 3.5, 89.2, 'circle', 0.8, 0, C.gold);
   const lettered = !!spec.bankLetters;
   DROPS.forEach((d, i) => ins(`dropL${i}`, d.cx + DROP_NORMAL[0] * 2.7, d.cy + DROP_NORMAL[1] * 2.7, lettered ? 'circle' : 'rect', lettered ? 1.05 : 0.9, 0, C.drop));
-  STANDUPS.forEach((s, i) => ins(`standupL${i}`, s.cx + (lettered ? 2.5 : 2.6), s.cy, lettered ? 'circle' : 'rect', lettered ? 1.05 : 0.9, 0, C.standup));
-  if (SATELLITE_ACROSS) ins('satelliteL', SATELLITE.cx, SATELLITE.cy - 2.8, 'circle', 1.0, 0, C.satellite);
+  STANDUPS.forEach((s, i) => {
+    if (s.faceAngle !== undefined) {
+      // a hand-placed target: its light sits on the floor in front of its face
+      ins(`standupL${i}`, s.cx + Math.cos(s.faceAngle) * 2.3, s.cy + Math.sin(s.faceAngle) * 2.3, 'circle', lettered ? 1.05 : 0.8, 0, C.standup);
+    } else ins(`standupL${i}`, s.cx + (lettered ? 2.5 : 2.6), s.cy, lettered ? 'circle' : 'rect', lettered ? 1.05 : 0.9, 0, C.standup);
+  });
+  if (BASH_TOY) ins('satelliteL', BASH_TOY.x, BASH_TOY.y - BASH_TOY.r - 2.2, 'circle', 1.0, 0, C.satellite);
+  else if (SATELLITE_ACROSS) ins('satelliteL', SATELLITE.cx, SATELLITE.cy - 2.8, 'circle', 1.0, 0, C.satellite);
   else ins('satelliteL', SATELLITE.cx - 2.8, SATELLITE.cy, 'circle', 1.0, 0, C.satellite);
   if (SCOOP) {
     // a ring of lights around the mystery scoop and an arrow pointing at it
@@ -378,10 +441,37 @@ function construct(spec: TableSpec) {
     }
     ins('arrowScoop', SCOOP.x, SCOOP.y - 4.6, 'arrow', 1.1, 0, C.mission);
   }
+  if (PORTAL) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      ins(`portalRing${i}`, PORTAL.x + Math.cos(a) * (PORTAL.r + 1.5), PORTAL.y + Math.sin(a) * (PORTAL.r + 1.5), 'circle', 0.36, 0, C.lock);
+    }
+  }
+  if (CAPTIVE) ins('captiveL', CAPTIVE.x, CAPTIVE.y - 3.4, 'circle', 0.9, 0, C.satellite);
   ins('inlaneL', 6.55, 27, 'circle', 0.8, 0, C.lane);
   ins('inlaneR', 43.45, 27, 'circle', 0.8, 0, C.lane);
   ins('outlaneL', 2.6, 27, 'circle', 0.8, 0, C.danger);
   ins('outlaneR', 47.45, 27, 'circle', 0.8, 0, C.danger);
+
+  // the table can move some lights; chevrons behind a moved arrow follow it
+  if (spec.insertAt) {
+    for (const [id, [x, y, rot]] of Object.entries(spec.insertAt)) {
+      const it = inserts.find((n) => n.id === id);
+      if (!it) continue;
+      const r = rot ?? it.rot;
+      it.x = x;
+      it.y = y;
+      it.rot = r;
+      for (let k = 1; k <= 2; k++) {
+        const ch = inserts.find((n) => n.id === `${id}_${k}`);
+        if (ch) {
+          ch.x = x + Math.sin(r) * 2.6 * k;
+          ch.y = y - Math.cos(r) * 2.6 * k;
+          ch.rot = r;
+        }
+      }
+    }
+  }
 
   // build once so the ramp pockets are recorded in `walls` for rendering
   buildTable();
@@ -403,7 +493,10 @@ export interface TableHandles {
   flipR: Flipper;
   drops: SegmentCollider[];
   standups: SegmentCollider[];
-  satellite: SegmentCollider;
+  satellite: SegmentCollider | CircleCollider;
+  /** the upper mini-flipper, if the table has one */
+  flipU: Flipper | null;
+  captive: CircleCollider | null;
   missionTargets: SegmentCollider[];
   bumpers: CircleCollider[];
   slingKickers: SegmentCollider[];
@@ -477,7 +570,18 @@ export function buildTable(gravity = 205): TableHandles {
 
   const drops = DROPS.map((d) => seg(world, d.a[0], d.a[1], d.b[0], d.b[1], 0.45, MAT.target, 0, { id: d.id, tag: 'drop' }));
   const standups = STANDUPS.map((s) => seg(world, s.a[0], s.a[1], s.b[0], s.b[1], 0.4, MAT.target, 0, { id: s.id, tag: 'standup' }));
-  const satellite = seg(world, SATELLITE.a[0], SATELLITE.a[1], SATELLITE.b[0], SATELLITE.b[1], 0.4, MAT.target, 0, { id: 'satellite', tag: 'satellite' });
+  const satellite: SegmentCollider | CircleCollider = BASH_TOY
+    ? world.addCollider({
+      kind: 'circle', id: 'satellite', x: BASH_TOY.x, y: BASH_TOY.y, r: BASH_TOY.r, layer: 0,
+      mat: { restitution: 0.38, friction: 0.2 }, enabled: true, cooldown: 0, tag: 'satellite',
+    } as CircleCollider)
+    : seg(world, SATELLITE.a[0], SATELLITE.a[1], SATELLITE.b[0], SATELLITE.b[1], 0.4, MAT.target, 0, { id: 'satellite', tag: 'satellite' });
+  const captive = CAPTIVE
+    ? world.addCollider({
+      kind: 'circle', id: 'captive', x: CAPTIVE.x, y: CAPTIVE.y, r: BALL_RADIUS, layer: 0,
+      mat: { restitution: 0.3, friction: 0.15 }, enabled: true, cooldown: 0, tag: 'captive',
+    } as CircleCollider)
+    : null;
   const missionTargets = MISSION_TARGETS.map((m) => seg(world, m.a[0], m.a[1], m.b[0], m.b[1], 0.4, MAT.target, 0, { id: m.id, tag: 'missionTarget' }));
 
   // gate: one-way, opens for balls coming up the plunger lane
@@ -499,6 +603,14 @@ export function buildTable(gravity = 205): TableHandles {
     }),
   );
 
+  const flipU = MINI_FLIPPER
+    ? world.addFlipper({
+      id: 'flipU', px: MINI_FLIPPER.px, py: MINI_FLIPPER.py, length: MINI_FLIPPER.len, r0: 0.95, r1: 0.5,
+      restAngle: MINI_FLIPPER.rest, upAngle: MINI_FLIPPER.up, angle: MINI_FLIPPER.rest, prevAngle: MINI_FLIPPER.rest,
+      angVel: 0, dir: 1, pressed: false, enabled: true, speedUp: 40, speedDown: 20, mat: MAT.flipper,
+    })
+    : null;
+
   // ramps: layer walls, pockets, entry/exit sensors
   const sensors: TableHandles['sensors'] = {};
   for (const r of RAMPS) {
@@ -517,11 +629,12 @@ export function buildTable(gravity = 205): TableHandles {
     // playfield pocket: side walls from the mouth to the back plate
     const lx = -fy, ly = fx; // left normal
     const front = 2.4, back = 3.0;
+    const flare = currentTable.pocketFlare ?? 1.3;
     for (const side of [-1, 1]) {
       const sx = p0.x + lx * half * side, sy = p0.y + ly * half * side;
       // flared funnel at the mouth, then straight sides to the back plate
       const pts: [number, number][] = [
-        [sx - fx * front + lx * side * 1.3, sy - fy * front + ly * side * 1.3],
+        [sx - fx * front + lx * side * flare, sy - fy * front + ly * side * flare],
         [sx - fx * 0.4, sy - fy * 0.4],
         [sx + fx * back, sy + fy * back],
       ];
@@ -530,8 +643,12 @@ export function buildTable(gravity = 205): TableHandles {
     }
     const bx0 = p0.x + fx * back + lx * half, by0 = p0.y + fy * back + ly * half;
     const bx1 = p0.x + fx * back - lx * half, by1 = p0.y + fy * back - ly * half;
-    seg(world, bx0, by0, bx1, by1, 0.35, MAT.rail, 0, { tag: 'pocket' });
-    if (!pocketsRecorded) walls.push({ pts: [[bx0, by0], [bx1, by1]], r: 0.35, style: 'pocket', layer: 0, height: 2.4 });
+    // the back plate; with a peaked roof a ball that lands on it rolls off instead of resting there
+    const plate: [number, number][] = currentTable.pocketRoof
+      ? [[bx0, by0], [p0.x + fx * (back + 2.0), p0.y + fy * (back + 2.0)], [bx1, by1]]
+      : [[bx0, by0], [bx1, by1]];
+    for (let i = 0; i < plate.length - 1; i++) seg(world, plate[i][0], plate[i][1], plate[i + 1][0], plate[i + 1][1], 0.35, MAT.rail, 0, { tag: 'pocket' });
+    if (!pocketsRecorded) walls.push({ pts: plate, r: 0.35, style: 'pocket', layer: 0, height: 2.4 });
     // entry line: forward direction is to the left of a->b
     const d = { x: fy, y: -fx };
     const w = half + 0.2;
@@ -563,6 +680,7 @@ export function buildTable(gravity = 205): TableHandles {
   // drain: a ball crossing it heading down is lost
   line('drain', 41, 0.6, 9, 0.6);
   LANE_X.forEach((x, i) => circ(`lane${i}`, x, 94.5, 1.5));
+  if (PORTAL) circ('portal', PORTAL.x, PORTAL.y, PORTAL.r);
   circ('inlaneL', 6.55, 28, 1.3);
   circ('inlaneR', 43.45, 28, 1.3);
   circ('outlaneL', 2.75, 25, 1.3);
@@ -593,6 +711,8 @@ export function buildTable(gravity = 205): TableHandles {
     drops,
     standups,
     satellite,
+    flipU,
+    captive,
     missionTargets,
     bumpers,
     slingKickers,

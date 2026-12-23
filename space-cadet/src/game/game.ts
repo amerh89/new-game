@@ -2,7 +2,7 @@
  * Game rules: scoring, missions, ranks, multiball, ball save, tilt, modes.
  * Pure logic on top of the physics world — no DOM, so it is unit-testable.
  */
-import { buildTable, RAMPS, PLUNGER, BLACK_HOLE, LANE_X, BUMPERS, STANDUPS, DROPS, SCOOP, inserts, TEXT, type TableHandles } from '../table/layout';
+import { buildTable, RAMPS, PLUNGER, BLACK_HOLE, LANE_X, BUMPERS, STANDUPS, DROPS, SCOOP, PORTAL, CAPTIVE, inserts, TEXT, currentTable, type TableHandles } from '../table/layout';
 import { BALL_RADIUS, type Ball, type Collider, type SensorEvent, type HitEvent, type FlipperHitEvent } from '../physics/world';
 import {
   MISSIONS, RANKS, applyGoal, missionDone, goalDone, goalTarget,
@@ -76,6 +76,8 @@ export const SCORE = {
   promotion: 100_000,
   lock: 150_000,
   missionTarget: 5_000,
+  captive: 25_000,
+  captiveStep: 25_000,
   bumperLevel: 50_000,
   hurryStart: 500_000,
   hurryMin: 100_000,
@@ -167,7 +169,7 @@ export class Game {
   idleShowN = 0;
 
   // table state
-  lanes = [false, false, false];
+  lanes = LANE_X.map(() => false);
   drops = DROPS.map(() => false); // true = down
   dropResetTimer = 0;
   standups = STANDUPS.map(() => false);
@@ -212,6 +214,14 @@ export class Game {
   scoopBall: Ball | null = null;
   scoopTimer = 0;
   scoopFlash = 0;
+  /** the ball held in the portal (tables that have one) */
+  portalBall: Ball | null = null;
+  portalTimer = 0;
+  portalFlash = 0;
+  /** captive ball: hits this ball, how far it is knocked up its lane (0..1) and its value */
+  captiveHits = 0;
+  captiveKick = 0;
+  captiveValue = 0;
   /** mystery awards collected this game */
   mysteries = 0;
   /** a ball has left the shooter lane at least once this ball */
@@ -325,7 +335,7 @@ export class Game {
     this.playfieldMult = this.opts.daily?.modifier.startMultiplier ?? 1;
     this.bonusMult = 1;
     this.bonusCounts = { ramps: 0, orbits: 0, targets: 0, bumpers: 0, missions: 0, spins: 0 };
-    this.lanes = [false, false, false];
+    this.lanes = LANE_X.map(() => false);
     this.combo = 0;
     this.comboTimer = 0;
     this.litRampValue = SCORE.litRampStart;
@@ -333,7 +343,7 @@ export class Game {
     this.bothRampsTime = 0;
     this.ballInPlay = false;
     this.ballSaveTime = 0;
-    this.skillLane = Math.floor(this.random() * 3);
+    this.skillLane = Math.floor(this.random() * LANE_X.length);
     this.skillTimer = 0;
     this.feedBall();
     const label = this.opts.mode === 'endless' ? TEXT.endless : `BALL ${this.ballNumber}`;
@@ -375,7 +385,7 @@ export class Game {
       this.emit({ type: 'haptic', ms: 12 });
       // lane change: rotate lit NAV lanes (classic rule)
       if (this.lanes.some((l) => l) && !this.lanes.every((l) => l)) {
-        this.lanes = side === 'L' ? [this.lanes[1], this.lanes[2], this.lanes[0]] : [this.lanes[2], this.lanes[0], this.lanes[1]];
+        this.lanes = side === 'L' ? [...this.lanes.slice(1), this.lanes[0]] : [this.lanes[this.lanes.length - 1], ...this.lanes.slice(0, -1)];
       }
     }
   }
@@ -609,6 +619,23 @@ export class Game {
         this.emit({ type: 'fx', kind: 'spark', x: b.x - e.nx * BALL_RADIUS, y: b.y - e.ny * BALL_RADIUS, color: '#8cff5a' });
         this.missionEvent('satellite');
         break;
+      case 'captive': {
+        if (e.speed < 25) break;
+        this.captiveKick = Math.min(1, Math.max(this.captiveKick, e.speed / 260));
+        this.targetFlash['captive'] = 1;
+        this.captiveValue = Math.min(250_000, (this.captiveValue || SCORE.captive) + (this.captiveHits ? SCORE.captiveStep : 0));
+        this.captiveHits++;
+        const name = CAPTIVE?.name ?? 'CAPTIVE BALL';
+        this.addScore(this.captiveValue, b.x, b.y + 3, name);
+        this.emit({ type: 'sfx', name: 'ballBall', vol: Math.min(1, e.speed / 160) });
+        this.emit({ type: 'fx', kind: 'bumper', x: b.x, y: b.y + 1.5, color: '#bfe9ff' });
+        if (!this.tilted && this.captiveHits % 3 === 0) {
+          if (!this.multiball && !this.lockLit) this.lightLock();
+          else this.emit({ type: 'message', text: name, sub: `${this.captiveValue.toLocaleString('en-US')} A HIT`, time: 1.4, color: '#bfe9ff' });
+        }
+        this.missionEvent('satellite');
+        break;
+      }
       case 'missionTarget': {
         const i = +c.id.slice(-1);
         this.targetFlash[c.id] = 1;
@@ -710,7 +737,12 @@ export class Game {
     if (id === 'rampLExit' || id === 'rampRExit') {
       if (e.dir > 0) {
         b.layer = 0;
-        this.rampMade(id === 'rampLExit' ? 'rampL' : 'rampR', b);
+        const rid = id === 'rampLExit' ? 'rampL' : 'rampR';
+        this.rampMade(rid, b);
+        // some ramps drop the ball straight into a scoop or the portal at their end
+        const feeds = currentTable.rampFeeds?.[rid];
+        if (feeds === 'portal' && PORTAL && !this.portalBall) this.enterPortal(b, 0);
+        else if (feeds === 'scoop' && SCOOP && !this.scoopBall) this.enterScoop(b, 0);
       }
       return;
     }
@@ -732,7 +764,8 @@ export class Game {
         break;
       case 'lane0':
       case 'lane1':
-      case 'lane2': {
+      case 'lane2':
+      case 'lane3': {
         const i = +id.slice(-1);
         this.emit({ type: 'sfx', name: 'lane', x: LANE_X[i] / 27 - 1 });
         this.emit({ type: 'fx', kind: 'lane', x: LANE_X[i], y: 94.5, color: '#4cc9ff' });
@@ -751,7 +784,7 @@ export class Game {
         if (!this.lanes[i]) {
           this.lanes[i] = true;
           if (this.lanes.every((l) => l)) {
-            this.lanes = [false, false, false];
+            this.lanes = LANE_X.map(() => false);
             this.addScore(SCORE.laneComplete, 25, 92, TEXT.lanes);
             if (this.playfieldMult < 5) {
               this.playfieldMult++;
@@ -810,6 +843,9 @@ export class Game {
       case 'scoop':
         this.enterScoop(b, e.speed);
         break;
+      case 'portal':
+        this.enterPortal(b, e.speed);
+        break;
     }
   }
 
@@ -838,7 +874,7 @@ export class Game {
       this.missionEvent('jackpot');
       if (!this.jackpotsLit.rampL && !this.jackpotsLit.rampR) {
         this.superJackpotLit = true;
-        this.emit({ type: 'message', text: 'SUPER JACKPOT LIT', sub: `SHOOT THE ${TEXT.hole}`, time: 2.5, color: '#ffcf3a' });
+        this.emit({ type: 'message', text: 'SUPER JACKPOT LIT', sub: `SHOOT THE ${this.lockShot}`, time: 2.5, color: '#ffcf3a' });
       }
     } else if (!this.multiball && this.isRampLit(id)) {
       this.litRampShot(id, b, name, color);
@@ -880,7 +916,7 @@ export class Game {
     if (this.multiball || this.lockLit) return;
     this.lockLit = true;
     this.rampsForLock = 0;
-    this.emit({ type: 'message', text: 'LOCK IS LIT', sub: `SHOOT THE ${TEXT.hole}`, time: 2, color: '#5affc8', priority: 1 });
+    this.emit({ type: 'message', text: 'LOCK IS LIT', sub: `SHOOT THE ${this.lockShot}`, time: 2, color: '#5affc8', priority: 1 });
     this.emit({ type: 'voice', text: 'Lock is lit.' });
   }
 
@@ -921,25 +957,8 @@ export class Game {
       return;
     }
     this.comboShot(b.x, b.y);
-    if (this.superJackpotLit && this.multiball) {
-      this.superJackpotLit = false;
-      this.gs.superJackpots++;
-      this.addScore(SCORE.superJackpot, BLACK_HOLE.x, BLACK_HOLE.y, 'SUPER JACKPOT');
-      this.emit({ type: 'message', text: 'SUPER JACKPOT', sub: '3,000,000', time: 3, color: '#ffcf3a', priority: 3 });
-      this.emit({ type: 'sfx', name: 'superJackpot' });
-      this.emit({ type: 'voice', text: 'Super jackpot!' });
-      this.emit({ type: 'fx', kind: 'jackpot', x: BLACK_HOLE.x, y: BLACK_HOLE.y, color: '#ffcf3a' });
-      this.slowmo(1.2);
-      this.jackpotsLit = { rampL: true, rampR: true };
-      hold = 2;
-      if (!this.addABallUsed && this.ballsInPlay + this.autoLaunchQueue < 4) {
-        this.addABallUsed = true;
-        this.autoLaunchQueue++;
-        this.autoLaunchTimer = Math.max(this.autoLaunchTimer, 1.6);
-        this.ballSaveTime = Math.max(this.ballSaveTime, 8);
-        this.emit({ type: 'message', text: 'ADD-A-BALL', sub: 'ONE MORE BALL JOINS THE MULTIBALL', time: 2.2, color: '#5affc8', priority: 2 });
-        this.emit({ type: 'voice', text: 'Add a ball!' });
-      }
+    if (!PORTAL && this.superJackpotLit && this.multiball) {
+      hold = Math.max(hold, this.collectSuperJackpot(BLACK_HOLE.x, BLACK_HOLE.y));
     }
     if (this.multiballKind === 'frenzy' && this.frenzyPot > 0) {
       const got = this.addScore(this.frenzyPot, BLACK_HOLE.x, BLACK_HOLE.y, 'FRENZY JACKPOT');
@@ -970,24 +989,98 @@ export class Game {
     if (this.missionReady && !this.mission && this.missionCooldown <= 0) {
       this.startMission();
       hold = Math.max(hold, 2.2);
-    } else if (this.lockLit && !this.multiball) {
-      this.lockLit = false;
-      this.locks++;
-      this.addScore(SCORE.lock, BLACK_HOLE.x, BLACK_HOLE.y, `LOCK ${this.locks}`);
-      this.emit({ type: 'sfx', name: 'lock' });
-      if (this.locks >= 2) {
-        this.locks = 0;
-        this.jackpotValue = 1_000_000 * (1 + this.missionLoop);
-        hold = Math.max(hold, 1.8);
-        this.startMultiball(3, 'MULTIBALL');
-      } else {
-        this.emit({ type: 'message', text: `BALL ${this.locks} LOCKED`, sub: 'LIGHT LOCK AGAIN FOR MULTIBALL', time: 2, color: '#5affc8' });
-        this.emit({ type: 'voice', text: 'Ball locked.' });
-        hold = Math.max(hold, 1.6);
-      }
+    } else if (!PORTAL && this.lockLit && !this.multiball) {
+      hold = Math.max(hold, this.lockBall(BLACK_HOLE.x, BLACK_HOLE.y));
     }
     this.missionEvent('blackHole');
     this.holeTimer = hold;
+  }
+
+  /** where the lock and the super jackpot are shot: the portal if the table has one */
+  get lockShot() {
+    return PORTAL ? PORTAL.name : TEXT.hole;
+  }
+
+  private collectSuperJackpot(x: number, y: number) {
+    this.superJackpotLit = false;
+    this.gs.superJackpots++;
+    this.addScore(SCORE.superJackpot, x, y, 'SUPER JACKPOT');
+    this.emit({ type: 'message', text: 'SUPER JACKPOT', sub: '3,000,000', time: 3, color: '#ffcf3a', priority: 3 });
+    this.emit({ type: 'sfx', name: 'superJackpot' });
+    this.emit({ type: 'voice', text: 'Super jackpot!' });
+    this.emit({ type: 'fx', kind: 'jackpot', x, y, color: '#ffcf3a' });
+    this.slowmo(1.2);
+    this.jackpotsLit = { rampL: true, rampR: true };
+    if (!this.addABallUsed && this.ballsInPlay + this.autoLaunchQueue < 4) {
+      this.addABallUsed = true;
+      this.autoLaunchQueue++;
+      this.autoLaunchTimer = Math.max(this.autoLaunchTimer, 1.6);
+      this.ballSaveTime = Math.max(this.ballSaveTime, 8);
+      this.emit({ type: 'message', text: 'ADD-A-BALL', sub: 'ONE MORE BALL JOINS THE MULTIBALL', time: 2.2, color: '#5affc8', priority: 2 });
+      this.emit({ type: 'voice', text: 'Add a ball!' });
+    }
+    return 2;
+  }
+
+  /** lock a ball; the second lock starts the 3-ball multiball. Returns how long to hold the ball. */
+  private lockBall(x: number, y: number) {
+    this.lockLit = false;
+    this.locks++;
+    this.addScore(SCORE.lock, x, y, `LOCK ${this.locks}`);
+    this.emit({ type: 'sfx', name: 'lock' });
+    if (this.locks >= 2) {
+      this.locks = 0;
+      this.jackpotValue = 1_000_000 * (1 + this.missionLoop);
+      this.startMultiball(3, 'MULTIBALL');
+      return 1.8;
+    }
+    this.emit({ type: 'message', text: `BALL ${this.locks} LOCKED`, sub: 'LIGHT LOCK AGAIN FOR MULTIBALL', time: 2, color: '#5affc8' });
+    this.emit({ type: 'voice', text: 'Ball locked.' });
+    return 1.6;
+  }
+
+  // -------------------------------------------------------------------------
+  // portal: the lock hole on tables that have one
+  // -------------------------------------------------------------------------
+
+  private enterPortal(b: Ball, speed: number) {
+    const P = PORTAL;
+    if (!P || this.portalBall || b.captured || speed > 290) return;
+    b.captured = true;
+    b.vx = b.vy = 0;
+    b.layer = 0;
+    this.portalBall = b;
+    this.portalFlash = 1;
+    this.emit({ type: 'sfx', name: 'holeIn' });
+    this.emit({ type: 'fx', kind: 'hole', x: P.x, y: P.y, color: currentTable.colors.lock });
+    this.addScore(SCORE.blackHole, P.x, P.y, P.name);
+    let hold = 1.1;
+    if (!this.tilted) {
+      this.comboShot(b.x, b.y);
+      if (this.superJackpotLit && this.multiball) hold = Math.max(hold, this.collectSuperJackpot(P.x, P.y));
+      else if (this.lockLit && !this.multiball) hold = Math.max(hold, this.lockBall(P.x, P.y));
+      else if (!this.multiball) {
+        this.emit({ type: 'message', text: P.name, sub: this.locks ? `${this.locks} OF 2 LOCKED · LIGHT LOCK AGAIN` : 'LIGHT LOCK TO CAPTURE A BALL', time: 1.4, color: currentTable.colors.lock });
+      }
+    }
+    this.portalTimer = hold;
+  }
+
+  private ejectPortal() {
+    const b = this.portalBall;
+    if (!b || !PORTAL) return;
+    this.portalBall = null;
+    b.captured = false;
+    b.sink = 0;
+    this.world.placeBall(b, PORTAL.x, PORTAL.y);
+    const a = (PORTAL.ejectDeg + (this.random() - 0.5) * 14) * (Math.PI / 180);
+    const sp = 140 + this.random() * 30;
+    b.vx = Math.cos(a) * sp;
+    b.vy = Math.sin(a) * sp;
+    b.layer = 0;
+    this.emit({ type: 'sfx', name: 'holeOut' });
+    this.emit({ type: 'fx', kind: 'shockwave', x: PORTAL.x, y: PORTAL.y, color: currentTable.colors.lock });
+    this.emit({ type: 'shake', amount: 0.25 });
   }
 
   private ejectHole() {
@@ -1032,7 +1125,7 @@ export class Game {
         const pts = this.addScore((100_000 + Math.floor(this.random() * 5) * 50_000) * (1 + this.missionLoop), sc.x, sc.y);
         return ['MYSTERY POINTS', pts.toLocaleString('en-US')];
       } },
-      { w: 2, ok: !this.multiball && !this.lockLit, give: (): [string, string] => { this.lightLock(); return ['LOCK IS LIT', `SHOOT THE ${TEXT.hole}`]; } },
+      { w: 2, ok: !this.multiball && !this.lockLit, give: (): [string, string] => { this.lightLock(); return ['LOCK IS LIT', `SHOOT THE ${this.lockShot}`]; } },
       { w: 2, ok: true, give: (): [string, string] => { this.ballSaveTime = Math.max(this.ballSaveTime, 15); return ['BALL SAVER', '15 SECONDS']; } },
       { w: 2, ok: this.bonusMult < 6, give: (): [string, string] => { this.bonusMult++; return ['BONUS UP', `BONUS ${this.bonusMult}X`]; } },
       { w: 2, ok: this.bumperLevel < 5, give: (): [string, string] => { this.bumperLevel++; return ['BUMPERS UP', `BUMPERS LEVEL ${this.bumperLevel + 1}`]; } },
@@ -1379,6 +1472,12 @@ export class Game {
         w.plunger.y = w.plunger.restY;
       }
     }
+    // the upper mini-flipper follows the left flipper button
+    const fu = this.t.flipU;
+    if (fu) {
+      fu.pressed = this.t.flipL.pressed;
+      fu.enabled = this.t.flipL.enabled;
+    }
     w.step(dt);
     if (this.phase === 'attract') return;
     if (this.phase === 'bonus') {
@@ -1488,6 +1587,20 @@ export class Game {
       this.scoopTimer -= dt;
       if (this.scoopTimer <= 0) this.ejectScoop();
     }
+
+    // portal
+    this.portalFlash = Math.max(0, this.portalFlash - dt * 1.5);
+    if (this.portalBall && PORTAL) {
+      const b = this.portalBall;
+      b.x += (PORTAL.x - b.x) * Math.min(1, dt * 18);
+      b.y += (PORTAL.y - b.y) * Math.min(1, dt * 18);
+      b.px = b.x;
+      b.py = b.y;
+      b.sink = Math.min(1, b.sink + dt * 4);
+      this.portalTimer -= dt;
+      if (this.portalTimer <= 0) this.ejectPortal();
+    }
+    this.captiveKick = Math.max(0, this.captiveKick - dt * 3.2);
 
     // auto launcher (multiball / ball save)
     if (this.autoLaunchQueue > 0) {
@@ -1655,7 +1768,7 @@ export class Game {
     L.extraBall = this.extraBallLit ? blink : 0.08;
     L.jackpot = this.superJackpotLit || this.frenzyPot > 0 ? fast : this.multiball ? slow : 0.08;
     L.kickback = this.kickbackLit ? 1 : 0.08;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < this.lanes.length; i++) {
       L[`lane${i}`] = this.lanes[i] ? 1 : this.skillTimer > 0 || (!this.ballInPlay && i === this.skillLane) ? (i === this.skillLane ? fast : 0.1) : 0.12;
     }
     for (let i = 0; i < this.drops.length; i++) L[`dropL${i}`] = this.drops[i] ? 1 : missionKinds.has('dropBank') || missionKinds.has('drop') ? blink : 0.15;
@@ -1665,6 +1778,11 @@ export class Game {
       for (let i = 0; i < 8; i++) L[`scoopRing${i}`] = Math.max(Math.floor(time * (this.scoopBall ? 20 : 6) + i) % 4 === 0 ? 0.9 : 0.15, this.scoopFlash);
       L.arrowScoop = this.scoopBall ? fast : slow * 0.6;
     }
+    if (PORTAL) {
+      const lit = this.lockLit || this.superJackpotLit;
+      for (let i = 0; i < 8; i++) L[`portalRing${i}`] = Math.max(Math.floor(time * (this.portalBall || lit ? 18 : 5) + i) % 4 === 0 ? 0.95 : lit ? 0.35 : 0.12, this.portalFlash);
+    }
+    if (CAPTIVE) L.captiveL = Math.max(this.captiveHits % 3 === 2 ? blink : 0.2, this.targetFlash['captive'] ?? 0);
     for (let i = 0; i < 4; i++) L[`mult${i}`] = this.playfieldMult >= i + 2 ? 1 : 0.1;
     L.satelliteL = missionKinds.has('satellite') ? fast : 0.15 + (this.targetFlash['satellite'] ?? 0);
     L.inlaneL = L.inlaneR = 0.3;
@@ -1712,7 +1830,7 @@ export class Game {
       return { top: `${m.def.name.toUpperCase()} ${Math.ceil(Math.max(0, m.timeLeft))}`, bottom: `${g.label.toUpperCase()} ${m.counts[Math.max(0, i)]}/${goalTarget(m, Math.max(0, i))}`, color: m.def.color };
     }
     if (this.multiball) {
-      if (this.superJackpotLit) return { top: 'SUPER JACKPOT LIT', bottom: `SHOOT THE ${TEXT.hole}`, color: '#ffcf3a' };
+      if (this.superJackpotLit) return { top: 'SUPER JACKPOT LIT', bottom: `SHOOT THE ${this.lockShot}`, color: '#ffcf3a' };
       return { top: `JACKPOT ${fmtN(this.jackpotValue)}`, bottom: 'SHOOT A LIT RAMP', color: '#ff3df2' };
     }
     if (this.missionReady) {
@@ -1720,7 +1838,7 @@ export class Game {
       const name = d.secret && this.rank < 8 ? 'CLASSIFIED' : d.name.toUpperCase();
       return { top: `MISSION: ${name}`, bottom: `GOLD TARGETS CHANGE IT · ${TEXT.hole} STARTS`, color: d.color };
     }
-    if (this.lockLit) return { top: 'LOCK IS LIT', bottom: `SHOOT THE ${TEXT.hole}`, color: '#5affc8' };
+    if (this.lockLit) return { top: 'LOCK IS LIT', bottom: `SHOOT THE ${this.lockShot}`, color: '#5affc8' };
     if (this.extraBallLit) return { top: 'EXTRA BALL LIT', bottom: `SHOOT THE ${TEXT.hole}`, color: '#ffcf3a' };
     return { top: 'NEXT MISSION SOON', bottom: 'RAMPS LIGHT THE LOCK', color: '#ff9a2e' };
   }

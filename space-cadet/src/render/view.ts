@@ -1323,7 +1323,7 @@ export class TableView {
     this.table.add(lip);
     // animated accretion disc
     this.holeMat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : currentTable.id === 'neon' ? 0xff2bd6 : currentTable.id === 'hyperdrive' ? 0x29e3ff : 0x8a4dff) }, colB: { value: new THREE.Color(this.theme.accent) } },
+      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : currentTable.id === 'neon' ? 0xff2bd6 : currentTable.id === 'clockwork' ? 0xff9a3d : 0x8a4dff) }, colB: { value: new THREE.Color(this.theme.accent) } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: /* glsl */ `
         uniform float time; uniform float intensity; uniform vec3 colA; uniform vec3 colB; varying vec2 vUv;
@@ -1348,7 +1348,7 @@ export class TableView {
     disc.renderOrder = 5;
     this.table.add(disc);
     // vertical beam when the hole is "ready"
-    const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.id === 'abyss' ? 0x5fd8ff : currentTable.id === 'neon' ? 0xff5ce0 : currentTable.id === 'hyperdrive' ? 0x5ff4ff : 0xb06bff).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.id === 'abyss' ? 0x5fd8ff : currentTable.id === 'neon' ? 0xff5ce0 : currentTable.id === 'clockwork' ? 0xffc06b : 0xb06bff).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     this.holeBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 10, 24, 1, true), beamMat);
     tp(x, y, 5, this.holeBeam.position);
     this.holeBeam.renderOrder = 6;

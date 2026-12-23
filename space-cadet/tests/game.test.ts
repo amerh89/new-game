@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { Game, SCORE, COMBO_STEP, COMBO_WINDOW, type GameEvent } from '../src/game/game';
 import { Autopilot } from '../src/game/autopilot';
 import { MISSIONS, RANKS, type GoalKind } from '../src/game/missions';
-import { BLACK_HOLE, BUMPERS, PLUNGER, selectTable } from '../src/table/layout';
+import { BLACK_HOLE, BUMPERS, PLUNGER, PORTAL, LANE_X, selectTable } from '../src/table/layout';
 import { TABLE_IDS } from '../src/table/tables';
 import { TEXT } from '../src/table/layout';
 import type { Ball } from '../src/physics/world';
@@ -33,8 +33,9 @@ function launch(g: Game) {
 
 /** physically drop a slow ball into the black hole */
 function sinkHole(g: Game) {
-  // a ball resting in a mystery scoop is kicked back out first
-  for (let i = 0; i < 240 * 3 && g.scoopBall && !g.world.balls.some((x) => x.active && !x.captured); i++) g.step(1 / 240);
+  // a ball resting in a mystery scoop or the portal is kicked back out first
+  // (and a ball that drained under ball save is relaunched first)
+  for (let i = 0; i < 240 * 6 && (g.scoopBall || g.portalBall || g.holeBall || g.autoLaunchQueue > 0) && !g.world.balls.some((x) => x.active && !x.captured); i++) g.step(1 / 240);
   const b = g.world.balls.find((x) => x.active && !x.captured)!;
   g.world.placeBall(b, BLACK_HOLE.x, BLACK_HOLE.y - 3);
   b.vx = 0;
@@ -42,6 +43,24 @@ function sinkHole(g: Game) {
   b.layer = 0;
   run(g, 0.2);
   expect(g.holeBall).not.toBeNull();
+  run(g, 3);
+}
+
+/** physically drop a slow ball into the lock: the portal on tables that have one, the black hole otherwise */
+function sinkLock(g: Game) {
+  if (!PORTAL) return sinkHole(g);
+  for (let i = 0; i < 240 * 3 && (g.scoopBall || g.portalBall || g.holeBall) && !g.world.balls.some((x) => x.active && !x.captured); i++) g.step(1 / 240);
+  if (g.portalBall) {
+    for (let i = 0; i < 240 * 4 && g.portalBall; i++) g.step(1 / 240);
+    run(g, 0.6);
+  }
+  const b = g.world.balls.find((x) => x.active && !x.captured)!;
+  g.world.placeBall(b, PORTAL.x, PORTAL.y + 3);
+  b.vx = 0;
+  b.vy = -40;
+  b.layer = 0;
+  run(g, 0.2);
+  expect(g.portalBall).not.toBeNull();
   run(g, 3);
 }
 
@@ -160,7 +179,7 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
       run(g, 0.1);
     }
     expect(g.rank).toBe(RANKS.length - 1);
-    expect(RANKS[g.rank]).toBe({ galactic: 'Fleet Admiral', abyss: 'Trench Master', neon: 'Neon Legend', hyperdrive: 'Warp Legend' }[table]);
+    expect(RANKS[g.rank]).toBe({ galactic: 'Fleet Admiral', abyss: 'Trench Master', neon: 'Neon Legend', clockwork: 'Master of Time' }[table]);
     expect(g.missionLoop).toBe(1);
     expect(g.summary().campaignComplete).toBe(true);
   });
@@ -223,10 +242,10 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
     g.missionReady = false;
     g.missionCooldown = 999;
     g.lockLit = true;
-    sinkHole(g);
+    sinkLock(g);
     expect(g.locks).toBe(1);
     g.lockLit = true;
-    sinkHole(g);
+    sinkLock(g);
     expect(g.multiball).toBe(true);
     expect(g.ballsInPlay + g.autoLaunchQueue).toBe(3);
     // drain two balls after ball save
@@ -314,13 +333,13 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
       run(g, 0.6);
     }
     g.superJackpotLit = true;
-    sinkHole(g);
+    sinkLock(g);
     expect(g.addABallUsed).toBe(true);
     g.ballSaveTime = 60;
     run(g, 3);
     expect(g.ballsInPlay + g.autoLaunchQueue).toBe(4);
     g.superJackpotLit = true;
-    sinkHole(g);
+    sinkLock(g);
     expect(added).toBe(1);
   });
 
@@ -498,10 +517,10 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
     launch(g);
     g.skillTimer = 0;
     const ball = g.world.balls[0];
-    for (const id of ['lane0', 'lane1', 'lane2'])
-      g.world.listener.onSensor!({ ball, sensor: g.t.sensors[id], dir: 1, speed: 50 });
+    for (let i = 0; i < LANE_X.length; i++)
+      g.world.listener.onSensor!({ ball, sensor: g.t.sensors[`lane${i}`], dir: 1, speed: 50 });
     expect(g.playfieldMult).toBe(2);
-    expect(g.lanes).toEqual([false, false, false]);
+    expect(g.lanes).toEqual(LANE_X.map(() => false));
   });
 
   it('a restarted game resets all gameplay state', () => {
