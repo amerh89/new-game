@@ -135,6 +135,12 @@ const LOWER_LEG = 0.4;
 const FOOT = 0.09;
 const DEG = Math.PI / 180;
 
+const PROBES: [Joint, [number, number, number]][] = [
+  ['aL2', [0, 0, 0]], ['aR2', [0, 0, 0]], ['aL2', [0, -0.27, 0]], ['aR2', [0, -0.27, 0]],
+  ['lL2', [0, 0, 0]], ['lR2', [0, 0, 0]], ['lL2', [0, -0.44, 0.14]], ['lR2', [0, -0.44, 0.14]], ['lL2', [0, -0.42, -0.04]], ['lR2', [0, -0.42, -0.04]],
+  ['head', [0, 0.16, 0.12]], ['head', [0, 0.18, -0.12]],
+];
+
 /** An articulated character: hips -> torso -> head / arms, hips -> legs. */
 export class Rig {
   readonly root = new THREE.Group();
@@ -335,6 +341,14 @@ export class Rig {
 
   handPosition(out: THREE.Vector3): THREE.Vector3 {
     return this.hand.getWorldPosition(out);
+  }
+
+  private readonly probes = PROBES.map(() => new THREE.Vector3());
+  /** World positions of hands, elbows, knees, feet and head, for keeping them out of walls. */
+  extremities(): readonly THREE.Vector3[] {
+    this.root.updateMatrixWorld(true);
+    PROBES.forEach(([joint, at], i) => this.joints[joint].localToWorld(this.probes[i]!.set(...at)));
+    return this.probes;
   }
 
   dispose(): void {

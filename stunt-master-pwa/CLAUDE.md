@@ -40,6 +40,7 @@ Rules that keep it working:
 - Coordinates: +X right, -Z away from the default camera, Y up. Rigs face +Z; pose angles are degrees.
 - `tests/bot.ts` finishes the level using controller input alone. If level geometry changes, `playthrough.test.ts` must
   still pass; if it cannot, the level may be impossible for people too.
+- Collision uses capsules; poses reach further. `limbPush` slides the drawn figure back so limbs stop at walls.
 - Look at the game after visual changes. `?debug` exposes `window.__stunt`; `engine.autopilot` can take the bot's commands.
 
 ## Railway constraints (static Website, no container)
@@ -59,6 +60,7 @@ Rules that keep it working:
 
 - Position anything near an edge with `--sat`, `--sar`, `--sab`, `--sal` (the safe-area insets).
 - Audio starts only inside a touch, click or key event. A gamepad press does not count in Safari.
+- Web Audio is muted by the ring/silent switch unless `navigator.audioSession.type` is `playback`. `GameAudio.unlock()` sets it.
 - Pause and suspend audio on `visibilitychange`; resume audio when the page returns.
 - Touch controls use Pointer Events with one `pointerId` per finger. Targets are 44 px or larger.
 - Centring the on-screen stick must not count as touch input, or controllers get kicked back to touch mode.

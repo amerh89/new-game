@@ -1,5 +1,26 @@
 import type { SfxId } from './types';
 
+/** One second of silence as a WAV file. */
+function silentTrack(): string {
+  const n = 8000;
+  const v = new DataView(new ArrayBuffer(44 + n));
+  const text = (at: number, s: string): void => [...s].forEach((c, i) => v.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF');
+  v.setUint32(4, 36 + n, true);
+  text(8, 'WAVEfmt ');
+  v.setUint32(16, 16, true);
+  v.setUint16(20, 1, true);
+  v.setUint16(22, 1, true);
+  v.setUint32(24, n, true);
+  v.setUint32(28, n, true);
+  v.setUint16(32, 1, true);
+  v.setUint16(34, 8, true);
+  text(36, 'data');
+  v.setUint32(40, n, true);
+  for (let i = 0; i < n; i++) v.setUint8(44 + i, 128);
+  return URL.createObjectURL(new Blob([v.buffer as ArrayBuffer], { type: 'audio/wav' }));
+}
+
 /**
  * Every sound is synthesised with the Web Audio API; there are no audio files.
  * iOS only allows sound after a tap, and suspends it in the background, so
@@ -7,6 +28,9 @@ import type { SfxId } from './types';
  */
 export class GameAudio {
   private ctx: AudioContext | null = null;
+  /** When a gesture first found the sound stuck, in ms. 0 while it is fine. */
+  private stuckSince = 0;
+  private keeper: HTMLAudioElement | null = null;
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
   private noise!: AudioBuffer;
@@ -24,9 +48,47 @@ export class GameAudio {
     return this.ctx?.state === 'running';
   }
 
+  /** For the pause screen: what the browser says about our sound. */
+  get status(): string {
+    return this.ctx ? this.ctx.state : 'waiting for a tap';
+  }
+
+  /**
+   * iPhones mute web page sound with the ring/silent switch unless the page says
+   * it is playing media, like a video would. Older iOS has no such setting, but
+   * a silent looping track has the same effect.
+   */
+  private ignoreSilentSwitch(): void {
+    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession;
+    if (session) {
+      if (session.type !== 'playback') session.type = 'playback';
+      return;
+    }
+    if (!/iP(hone|ad|od)/.test(navigator.userAgent) && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return;
+    if (!this.keeper) {
+      this.keeper = new Audio(silentTrack());
+      this.keeper.loop = true;
+      this.keeper.setAttribute('playsinline', '');
+    }
+    if (this.keeper.paused) void this.keeper.play().catch(() => {});
+  }
+
   /** Call from inside a user gesture. */
   unlock(): void {
+    this.ignoreSilentSwitch();
+    // iOS can leave a context stuck after a call or app switch. Start a fresh one.
+    if (this.ctx && this.ctx.state !== 'running') {
+      const now = performance.now();
+      this.stuckSince ||= now;
+      if (now - this.stuckSince > 1500) {
+        void this.ctx.close().catch(() => {});
+        this.ctx = null;
+      }
+    } else this.stuckSince = 0;
     if (!this.ctx) {
+      this.stuckSince = 0;
+      this.nextTime = 0;
+      this.lastPlayed.clear();
       const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctor) return;
       const ctx = new Ctor({ latencyHint: 'interactive' });
@@ -62,6 +124,7 @@ export class GameAudio {
     if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') void this.ctx.resume().catch(() => {});
   }
   suspend(): void {
+    this.keeper?.pause();
     if (this.ctx?.state === 'running') void this.ctx.suspend().catch(() => {});
   }
 

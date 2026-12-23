@@ -15,7 +15,7 @@ import {
   WEAPON_REST,
   weaponMesh,
 } from './entities';
-import { groundBelow } from './physics';
+import { groundBelow, limbPush } from './physics';
 import type { Player } from './player';
 import { poses, strikePhase, strikePose } from './poses';
 import type { Pose } from './poses';
@@ -31,7 +31,7 @@ import {
   textureAspect,
   windowTexture,
 } from './textures';
-import type { DecorDef, FxKind, LevelData, SolidDef, TextureId, Tuple3, Vec3 } from './types';
+import type { Collider, DecorDef, FxKind, LevelData, SolidDef, TextureId, Tuple3, Vec3 } from './types';
 import type { Enemy, World } from './world';
 
 export type RenderMode = 'ps1' | 'hd';
@@ -292,6 +292,8 @@ interface Actor {
   shadow: THREE.Mesh;
   run: number;
   stars: THREE.Group | null;
+  /** Drawing offset that keeps limbs out of walls. */
+  push: { x: number; z: number };
 }
 
 export class Renderer {
@@ -317,6 +319,7 @@ export class Renderer {
   private readonly staticRoot = new THREE.Group();
   private readonly dynRoot = new THREE.Group();
   private skyline!: THREE.Mesh;
+  private walls: Collider[] = [];
   private water: THREE.MeshLambertMaterial | null = null;
   private arrows!: THREE.MeshBasicMaterial;
   private readonly shadowMat = new THREE.MeshBasicMaterial({ color: 0x1c0a18, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -669,6 +672,9 @@ export class Renderer {
   // ------------------------------------------------------------- world binding
   setWorld(w: World): void {
     this.world = w;
+    // Buildings, gates and the swinging crate. Furniture is left out: you are meant to hit it.
+    const furniture = new Set(w.props.map((p) => p.collider));
+    this.walls = w.colliders.filter((c) => !furniture.has(c));
     for (const a of this.foes.values()) this.dropActor(a);
     this.foes.clear();
     if (this.hero) this.dropActor(this.hero);
@@ -718,7 +724,7 @@ export class Renderer {
   private makeActor(rig: Rig): Actor {
     const shadow = new THREE.Mesh(this.shadowGeo, this.shadowMat);
     shadow.renderOrder = 1;
-    return { rig, shadow, run: 0, stars: null };
+    return { rig, shadow, run: 0, stars: null, push: { x: 0, z: 0 } };
   }
 
   private dropActor(a: Actor): void {
@@ -873,6 +879,7 @@ export class Renderer {
     if (!frozen) hero.run += speed * dt * 1.62;
     hero.rig.apply(this.playerPose(p, hero, speed), adt, p.state === 'move' ? 18 : 34);
     this.place(hero, p.body.prev, p.body.pos, p.yaw, alpha, w);
+    this.keepOutOfWalls(hero, dt);
     hero.rig.hold(p.weapon?.kind ?? null);
     const blink = p.invuln > 0 && p.state === 'move' && w.frame % 6 < 2 && p.flash <= 0 && p.invuln > 14;
     hero.rig.root.visible = !blink;
@@ -892,6 +899,7 @@ export class Renderer {
       if (!frozen) a.run += v * dt * 1.7;
       a.rig.apply(this.enemyPose(e, a, v), adt, e.state === 'attack' ? 44 : 22);
       this.place(a, e.body.prev, e.body.pos, e.yaw, alpha, w);
+      this.keepOutOfWalls(a, dt);
       if (frozen && e.flash > 0) a.rig.root.position.x += Math.sin(this.time * 140) * 0.05;
       a.rig.hold(e.weapon?.kind ?? (e.def.isBoss ? 'pan' : null));
       if (e.def.isBoss && a.rig.weapon) a.rig.weapon.scale.setScalar(1.45);
@@ -986,6 +994,20 @@ export class Renderer {
       g.rotation.z = a;
       g.getObjectByName('crate')!.rotation.z = -a;
     });
+  }
+
+  /** Poses reach further than the collision capsule, so slide the figure back until nothing pokes through. */
+  private keepOutOfWalls(a: Actor, dt: number): void {
+    const root = a.rig.root.position;
+    const want = limbPush(a.rig.extremities(), root, this.walls, 0.07 * a.rig.look.scale);
+    // Out at once, back in gently, so running along a wall does not jitter.
+    const ease = 1 - Math.exp(-dt * 5);
+    for (const k of ['x', 'z'] as const) {
+      const had = a.push[k];
+      const same = Math.sign(want[k]) === Math.sign(had);
+      a.push[k] = same && Math.abs(want[k]) >= Math.abs(had) ? want[k] : want[k] !== 0 && !same ? want[k] : had + (want[k] - had) * ease;
+      root[k] += a.push[k];
+    }
   }
 
   private place(a: Actor, prev: Vec3, pos: Vec3, yaw: number, alpha: number, w: World): void {

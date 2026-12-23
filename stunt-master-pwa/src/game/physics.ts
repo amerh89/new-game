@@ -270,3 +270,32 @@ export function findLedge(
   }
   return null;
 }
+
+/**
+ * How far to shift a drawn figure so its hands, feet and head stop at walls.
+ * The capsule never enters a wall, but poses reach well outside it.
+ * Points are moved back toward the side the body's centre is on.
+ */
+export function limbPush(points: readonly Vec3[], centre: Vec3, walls: readonly Collider[], r: number, limit = 0.6): { x: number; z: number } {
+  let x = 0;
+  let z = 0;
+  for (const c of walls) {
+    if (!c.enabled || c.oneWay || c.ramp) continue;
+    if (centre.x < c.min.x - 1.6 || centre.x > c.max.x + 1.6 || centre.z < c.min.z - 1.6 || centre.z > c.max.z + 1.6) continue;
+    const sx = centre.x <= c.min.x ? -1 : centre.x >= c.max.x ? 1 : 0;
+    const sz = centre.z <= c.min.z ? -1 : centre.z >= c.max.z ? 1 : 0;
+    if (!sx && !sz) continue; // standing on it, or under it
+    for (const p of points) {
+      // Hands and feet may rest on top of a ledge.
+      if (p.y > c.max.y - 0.1 || p.y < c.min.y) continue;
+      const px = p.x + x;
+      const pz = p.z + z;
+      if (px + r <= c.min.x || px - r >= c.max.x || pz + r <= c.min.z || pz - r >= c.max.z) continue;
+      const dx = sx < 0 ? c.min.x - r - px : sx > 0 ? c.max.x + r - px : Infinity;
+      const dz = sz < 0 ? c.min.z - r - pz : sz > 0 ? c.max.z + r - pz : Infinity;
+      if (Math.abs(dx) <= Math.abs(dz)) x += dx;
+      else z += dz;
+    }
+  }
+  return { x: clamp(x, -limit, limit), z: clamp(z, -limit, limit) };
+}
