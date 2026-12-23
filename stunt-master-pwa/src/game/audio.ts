@@ -1,4 +1,11 @@
 import type { SfxId } from './types';
+import { ALL_LINES, SPEAKERS, VOICE_RATE, linesFor, speak } from './voice';
+import type { Line, Speaker } from './voice';
+
+/** How often each kind of shout is heard. Every single punch would be too much. */
+const CHANCE: Partial<Record<Line, number>> = { light: 0.72, jump: 0.5, swing: 0.55, hurt: 0.85 };
+/** Pain cuts off whatever that person was shouting. */
+const URGENT: ReadonlySet<Line> = new Set(['hurt', 'bigHurt', 'fall', 'held', 'counter']);
 
 /** One second of silence as a WAV file. */
 function silentTrack(): string {
@@ -312,6 +319,59 @@ export class GameAudio {
         this.arp(t, [392, 370, 330, 262, 196], 0.22, 0.55, 0.34 * v);
         break;
     }
+  }
+
+  // ------------------------------------------------------------- voices
+  private clips: Map<string, Float32Array<ArrayBuffer>[]> | null = null;
+  private spoken = new Map<string, AudioBuffer>();
+  private talking = new Map<number, { src: AudioBufferSourceNode; gain: GainNode; until: number; line: Line }>();
+  private lastTake = new Map<string, number>();
+
+  /** Work out every shout ahead of time, so speaking costs nothing during a fight. */
+  prepareVoices(): void {
+    if (this.clips) return;
+    this.clips = new Map();
+    let seed = 1;
+    for (const who of SPEAKERS) for (const line of ALL_LINES) this.clips.set(`${who}:${line}`, linesFor(who, line).map((s) => speak(who, s, seed++)));
+  }
+
+  say(who: Speaker, line: Line, id: number): void {
+    const c = this.ctx;
+    const takes = this.clips?.get(`${who}:${line}`);
+    if (!c || !takes?.length || !this.sfxOn || c.state !== 'running') return;
+    if (Math.random() > (CHANCE[line] ?? 1)) return;
+    const now = c.currentTime;
+    const busy = this.talking.get(id);
+    if (busy && now < busy.until) {
+      if (!URGENT.has(line) || (busy.line === line && line !== 'fall')) return;
+      busy.gain.gain.setTargetAtTime(0, now, 0.012);
+      busy.src.stop(now + 0.08);
+    }
+    let others = 0;
+    for (const [k, t] of this.talking) {
+      if (now >= t.until) this.talking.delete(k);
+      else if (k !== id) others++;
+    }
+    if (others >= 3 && id !== 0) return;
+    const key = `${who}:${line}`;
+    let n = Math.floor(Math.random() * takes.length);
+    if (takes.length > 1 && n === this.lastTake.get(key)) n = (n + 1) % takes.length;
+    this.lastTake.set(key, n);
+    let buf = this.spoken.get(`${key}:${n}`);
+    if (!buf) {
+      buf = c.createBuffer(1, takes[n]!.length, VOICE_RATE);
+      buf.copyToChannel(takes[n]!, 0);
+      this.spoken.set(`${key}:${n}`, buf);
+    }
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    // Two goons of the same kind should not sound like twins.
+    src.playbackRate.value = (id === 0 ? 1 : 0.94 + ((id * 37) % 7) * 0.02) * (0.98 + Math.random() * 0.04);
+    const gain = c.createGain();
+    gain.gain.value = (who === 'jack' ? 0.62 : who === 'chef' ? 0.68 : 0.5) * (line === 'jump' ? 0.6 : line === 'light' ? 0.85 : 1);
+    src.connect(gain).connect(this.sfxBus);
+    src.start(now + 0.004);
+    this.talking.set(id, { src, gain, until: now + buf.duration / src.playbackRate.value, line });
   }
 
   // ------------------------------------------------------------- music

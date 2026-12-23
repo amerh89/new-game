@@ -317,6 +317,7 @@ export class Player {
       else if (this.speed > 0.3) this.yaw = Math.atan2(cmd.mx, cmd.mz);
     }
     w.sfx(m.hitClass === 'light' ? 'whoosh' : 'whooshHeavy');
+    w.voice(null, m.hitClass === 'light' ? 'light' : 'heavy');
   }
 
   private strikeIfActive(w: World): void {
@@ -432,6 +433,7 @@ export class Player {
       this.faceTo(e.body.pos);
       this.enter('grab');
       w.sfx('hit', 0.5);
+      w.voice(e, 'held');
       return true;
     }
     const item = w.findItem(p);
@@ -453,6 +455,7 @@ export class Player {
     b.coyote = 0;
     this.usedJumpKick = false;
     w.sfx('jump');
+    w.voice(null, 'jump');
     w.fx('dust', b.pos);
   }
 
@@ -539,6 +542,7 @@ export class Player {
       b.vel.z = Math.cos(this.yaw) * s;
       b.vel.y = Math.max(b.vel.y, 1.5);
       w.sfx('whooshHeavy');
+      w.voice(null, 'heavy');
       return;
     }
     const before = { x: b.vel.x, z: b.vel.z };
@@ -755,6 +759,7 @@ export class Player {
       this.throwDir = v3(Math.sin(a), 0, Math.cos(a));
       this.enter('throw');
       w.sfx('throw');
+      w.voice(null, 'heavy');
       if (this.throwKind === 'vault') this.body.vel.y = 6;
       return;
     }

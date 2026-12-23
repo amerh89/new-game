@@ -315,6 +315,7 @@ export class Engine {
     w.events = [];
     for (const e of ev) {
       if (e.type === 'sfx') this.audio.play(e.id, e.volume);
+      else if (e.type === 'voice') this.audio.say(e.who, e.line, e.id);
       else if (e.type === 'fx') this.renderer.effect(e.kind, e.pos);
       else if (e.type === 'shake') this.renderer.addShake(e.amount);
       else if (e.type === 'popup') this.hud.toast(e.text, e.tone);
@@ -354,7 +355,7 @@ export class Engine {
     // Safari ignores controller presses when deciding whether a page may play sound.
     const { sfx, music } = this.save.data.settings;
     this.hud.setSoundNote(this.mode === 'playing' && (sfx || music) && !this.audio.running);
-    if (this.mode === 'paused') this.hud.updateDiagnostics(this.input.diagnostics(), `${this.renderer.resolution}  SOUND ${this.audio.status}`);
+    if (this.mode === 'paused') this.hud.updateDiagnostics(this.input.diagnostics(), `${this.renderer.resolution}  SOUND ${this.audio.status}<br>SPEED ${this.renderer.speed}`);
     if (this.mode === 'playing' && dist2d(view.look, this.world.player.body.pos) > 30) this.rail.snap();
     this.renderer.render(view, alpha, this.mode === 'paused' ? 0 : dt);
   }

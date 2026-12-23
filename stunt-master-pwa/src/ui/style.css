@@ -150,7 +150,7 @@ button {
   animation: alarm 0.4s steps(2) infinite;
 }
 @keyframes alarm {
-  50% { filter: brightness(1.7); }
+  50% { opacity: 0.55; }
 }
 .row {
   display: flex;
@@ -204,12 +204,9 @@ button {
   color: var(--gold);
   font-size: calc(var(--u) * 4.4);
 }
-.combo b { font-weight: 400; font-size: calc(var(--u) * 11); margin-right: calc(var(--u) * 2.2); color: #fff; }
+.combo b { display: inline-block; font-weight: 400; font-size: calc(var(--u) * 11); margin-right: calc(var(--u) * 2.2); color: #fff; }
 .combo.on { opacity: 1; }
-.combo.bump b { display: inline-block; animation: bump 0.16s; }
-@keyframes bump {
-  from { transform: scale(1.5); }
-}
+
 .lives {
   position: absolute;
   right: calc(var(--sar) + var(--edge));
@@ -317,7 +314,8 @@ kbd.t { color: #fff; }
 .toast.big { z-index: 2; }
 #hud[data-page='title'] .toast.big { top: 5%; font-size: calc(var(--u) * 7); }
 .msg { animation: msg 1.7s both; }
-.big .msg { animation: slam 1.9s both; background: linear-gradient(180deg, #fff 20%, var(--gold) 55%, var(--amber)); -webkit-background-clip: text; background-clip: text; -webkit-text-stroke: 0; color: transparent; filter: drop-shadow(0 calc(var(--u) * 0.8) 0 var(--plum)) drop-shadow(calc(var(--u) * 0.5) 0 0 var(--plum)) drop-shadow(calc(var(--u) * -0.5) 0 0 var(--plum)) drop-shadow(0 calc(var(--u) * -0.5) 0 var(--plum)); }
+.big .msg { animation: slam 1.9s both; color: var(--gold); -webkit-text-stroke-width: calc(var(--u) * 1.5); }
+.msg, .combo b { will-change: transform, opacity; }
 @keyframes msg {
   0% { opacity: 0; transform: translateY(40%) scale(0.8); }
   9%, 78% { opacity: 1; transform: none; }
@@ -398,17 +396,27 @@ kbd.t { color: #fff; }
 .tb span { pointer-events: none; text-shadow: 0 1px 0 var(--plum), 1px 0 0 var(--plum), -1px 0 0 var(--plum); }
 /* Fingers are fatter than circles: extend each target past its edge. */
 .tb::after { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
-.tb.on { opacity: 1; transform: scale(0.91); filter: brightness(1.25); }
+.tb.on { opacity: 1; transform: scale(0.91); }
 .tb-jump { width: 78px; height: 78px; right: 18px; bottom: 14px; background: #2f6fd0; }
 .tb-punch { width: 76px; height: 76px; right: 106px; bottom: 26px; background: #d13f8c; }
 .tb-kick { width: 72px; height: 72px; right: 66px; bottom: 108px; background: #1f8f68; }
 .tb-counter { width: 62px; height: 62px; right: 4px; bottom: 176px; background: #1f8fae; font-size: 10px; }
 .tb-roll { width: 62px; height: 62px; right: 194px; bottom: 12px; background: #7a55b8; }
 .tb-action { width: 62px; height: 62px; right: 152px; bottom: 112px; background: #8a4a3a; font-size: 11px; opacity: 0.42; }
-.tb-action.ready { opacity: 1; background: #ff7a1e; animation: ready 0.7s ease-in-out infinite alternate; }
-@keyframes ready {
-  to { box-shadow: 0 0 0 5px rgba(255, 208, 74, 0.75), 0 0 22px 6px rgba(255, 143, 31, 0.8), inset 0 3px 0 rgba(255, 255, 255, 0.35); }
+.tb-action.ready { opacity: 1; background: #ff7a1e; }
+/* The halo is drawn once and only its opacity moves, which costs the phone almost nothing. */
+.tb-action.ready::before {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 5px rgba(255, 208, 74, 0.75), 0 0 22px 6px rgba(255, 143, 31, 0.8);
+  animation: ready 0.7s ease-in-out infinite alternate;
 }
+@keyframes ready {
+  from { opacity: 0; }
+}
+
 
 /* ------------------------------------------------ menus */
 .screen {
@@ -466,10 +474,10 @@ kbd.t { color: #fff; }
 .controls kbd { height: calc(var(--u) * 4.8); font-size: calc(var(--u) * 2.9); }
 .diag {
   margin-top: calc(var(--u) * 2);
-  padding: calc(var(--u) * 1.8);
+  padding: calc(var(--u) * 1.4) calc(var(--u) * 1.8);
   background: var(--plum);
   font-size: calc(var(--u) * 2.7);
-  line-height: 1.5;
+  line-height: 1.35;
 }
 .diag b { font-weight: 400; color: var(--gold); }
 .note { margin: calc(var(--u) * 2.4) 0; font-size: calc(var(--u) * 3.3); }
@@ -584,5 +592,5 @@ kbd.t { color: #fff; }
   #hud[data-device='touch'] .lives { right: calc(var(--sar) + var(--edge)); bottom: calc(var(--sab) + 266px); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .title-side .menu-btn.sel, .tb-action.ready { animation: none; }
+  .title-side .menu-btn.sel, .tb-action.ready::before { animation: none; }
 }

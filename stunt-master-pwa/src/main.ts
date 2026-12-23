@@ -28,6 +28,7 @@ async function boot(): Promise<void> {
   // Without the photo materials the PS1 picture still works, so a failed download is not fatal.
   const photos = await Promise.all([loadPeople(), loadPhotos((k) => (bar.style.transform = `scaleX(${k * 0.85})`))]).then(() => true, () => false);
   if (!photos) save.data.settings.render = 'ps1';
+  audio.prepareVoices();
   bar.style.transform = 'scaleX(1)';
   await new Promise((r) => setTimeout(r, 60));
 

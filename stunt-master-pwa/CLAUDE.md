@@ -31,6 +31,7 @@ Input ----> Engine ----> World.step(command) ----> events ----> Renderer / GameA
 | `src/game/renderer.ts`, `entities.ts`, `poses.ts`, `textures.ts` | All Three.js drawing |
 | `src/game/modern/` | The modern look: `stage` builds the level, `light` stores baked light, `materials` holds the shaders, `dress` the scenery, `cast` loads characters, `post` the film pass |
 | `src/game/input.ts`, `audio.ts`, `save.ts` | Devices and cheats, synthesised sound, localStorage |
+| `src/game/voice.ts` | Shouts and grunts, synthesised from pitch, breath and vowels. `World.voice` says who shouts; `GameAudio.say` decides how often it is heard |
 | `src/ui/hud.ts`, `style.css` | HUD, touch controls, menus |
 
 Rules that keep it working:
@@ -42,6 +43,7 @@ Rules that keep it working:
 - `tests/bot.ts` finishes the level using controller input alone. If level geometry changes, `playthrough.test.ts` must
   still pass; if it cannot, the level may be impossible for people too.
 - Collision uses capsules; poses reach further. `limbPush` slides the drawn figure back so limbs stop at walls.
+- In-game CSS may animate only `transform` and `opacity`; filters and shadows that move make Safari stutter.
 - Look at the game after visual changes. `?debug` exposes `window.__stunt`; `engine.autopilot` can take the bot's commands.
 
 ## The two looks
@@ -52,8 +54,10 @@ Rules that keep it working:
 - Characters are sculpted in `modern/people.ts`, which is not shipped. After changing it run `node scripts/make-people.mjs`
   to refresh `src/assets/people.bin`.
 - Joint names and lengths must stay the same as the PS1 rig, or the poses break.
-- Budget: about 1 million triangles a frame including shadow and mirror passes, and under 350 draw calls. If a device is
-  slow the renderer lowers resolution first, then drops the mirror.
+- Budget: about 1 million triangles a frame including shadow and mirror passes, and under 350 draw calls. `Governor`
+  lowers the drawn share of the target first, then drops the mirror. Never resize render targets during play.
+- `Renderer.warmUp` draws everything once behind the loading bar. New kinds of model must be added there, or they stutter
+  the first time they appear. Shadows and the mirror update on alternate frames.
 - Raise `LOOK` in `save.ts` only when old saves should move to a new default look.
 
 ## Railway constraints (static Website, no container)
