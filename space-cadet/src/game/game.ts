@@ -224,6 +224,10 @@ export class Game {
   captiveValue = 0;
   /** mystery awards collected this game */
   mysteries = 0;
+  /** scoop visits this game (the mystery is ready on every other one) */
+  scoopVisits = 0;
+  /** the mystery has lit the extra ball once this game */
+  mysteryExtraBall = false;
   /** a ball has left the shooter lane at least once this ball */
   ballInPlay = false;
 
@@ -1118,6 +1122,12 @@ export class Game {
     this.addScore(SCORE.blackHole, sc.x, sc.y, sc.name);
     if (this.tilted) return;
     this.comboShot(b.x, b.y);
+    // the mystery is ready on every other visit, so the scoop can't be farmed for awards
+    this.scoopVisits++;
+    if (this.scoopVisits % 2 === 1) {
+      this.emit({ type: 'message', text: sc.name, sub: 'MYSTERY IS LIT · SHOOT IT AGAIN', time: 1.4, color: '#29e3ff' });
+      return;
+    }
     this.mysteries++;
     // a random mystery award; the good ones are rarer
     const awards: { w: number; ok: boolean; give: () => [string, string] }[] = [
@@ -1130,7 +1140,7 @@ export class Game {
       { w: 2, ok: this.bonusMult < 6, give: (): [string, string] => { this.bonusMult++; return ['BONUS UP', `BONUS ${this.bonusMult}X`]; } },
       { w: 2, ok: this.bumperLevel < 5, give: (): [string, string] => { this.bumperLevel++; return ['BUMPERS UP', `BUMPERS LEVEL ${this.bumperLevel + 1}`]; } },
       { w: 1, ok: !this.kickbackLit, give: (): [string, string] => { this.kickbackLit = true; return ['KICKBACK LIT', 'THE LEFT OUTLANE IS SAFE']; } },
-      { w: 0.4, ok: !this.extraBallLit, give: (): [string, string] => { this.extraBallLit = true; return ['EXTRA BALL IS LIT', `SHOOT THE ${TEXT.hole}`]; } },
+      { w: 0.4, ok: !this.extraBallLit && !this.mysteryExtraBall, give: (): [string, string] => { this.extraBallLit = true; this.mysteryExtraBall = true; return ['EXTRA BALL IS LIT', `SHOOT THE ${TEXT.hole}`]; } },
     ].filter((a) => a.ok);
     let pick = this.random() * awards.reduce((n, a) => n + a.w, 0);
     let chosen = awards[0];

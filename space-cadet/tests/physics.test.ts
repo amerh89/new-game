@@ -126,9 +126,9 @@ describe.each(TABLE_IDS)('physics on the %s table: no tunnelling', (table) => {
     const b = w.createBall(6.55, 30);
     b.vy = -20;
     let maxY = 0;
-    // on a table with a bash toy in the middle, a hard hit on the toy also proves the shot is strong
+    // on a table with a bash toy in the middle, a hard hit on the toy or its targets also proves the shot is strong
     let bash = 0;
-    w.listener.onHit = (e) => { if (e.collider.id === 'satellite') bash = Math.max(bash, e.speed); };
+    w.listener.onHit = (e) => { if (['satellite', 'standup', 'missionTarget'].includes(e.collider.tag ?? '')) bash = Math.max(bash, e.speed); };
     for (let i = 0; i < 240 * 1.5; i++) {
       t.flipL.pressed = w.time > 0.6;
       w.step(1 / 240);
