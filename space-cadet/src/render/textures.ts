@@ -6,7 +6,7 @@ import {
 } from '../table/layout';
 import { drawAbyssPlayfield, drawAbyssBackglassScene } from './abyss-art';
 import { drawNeonPlayfield, drawNeonBackglassScene } from './neon-art';
-import { drawHyperPlayfield, drawHyperBackglassScene } from './hyper-art';
+import { drawClockPlayfield, drawClockBackglassScene } from './clock-art';
 import type { Theme } from '../game/profile';
 
 export const PF = { x0: -1, x1: 55, y0: -3, y1: 114 }; // playfield texture extents (table units)
@@ -66,7 +66,7 @@ export function shapePath(g: CanvasRenderingContext2D, shape: string, s: number)
 /** Paint the playfield artwork of the selected table. */
 export function drawPlayfield(theme: Theme, res: number): HTMLCanvasElement {
   if (currentTable.id === 'neon') return drawNeonPlayfield(theme, res);
-  if (currentTable.id === 'clockwork') return drawHyperPlayfield(theme, res);
+  if (currentTable.id === 'clockwork') return drawClockPlayfield(theme, res);
   return currentTable.id === 'abyss' ? drawAbyssPlayfield(theme, res) : drawGalacticPlayfield(theme, res);
 }
 
@@ -740,7 +740,7 @@ export function drawBackglass(theme: Theme, scale = 1.5): HTMLCanvasElement {
 
   if (currentTable.id === 'abyss') drawAbyssBackglassScene(g, W, H, theme);
   else if (currentTable.id === 'neon') drawNeonBackglassScene(g, W, H, theme);
-  else if (currentTable.id === 'clockwork') drawHyperBackglassScene(g, W, H, theme);
+  else if (currentTable.id === 'clockwork') drawClockBackglassScene(g, W, H, theme);
   else {
   // deep space
   const bg = g.createRadialGradient(W * 0.55, H * 0.6, 40, W * 0.5, H * 0.5, W * 0.8);
