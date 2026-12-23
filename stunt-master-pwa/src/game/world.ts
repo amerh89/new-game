@@ -1,4 +1,5 @@
 import { ENEMY_DEFS, updateEnemy } from './ai';
+import type { Line, Speaker } from './voice';
 import type { EnemyAttack } from './ai';
 import { COMBO_TIMEOUT, emptyStats, getMove, hitTest, praiseFor, styleMultiplier, WEAPONS } from './combat';
 import {
@@ -40,6 +41,8 @@ import type {
   WeaponKind,
 } from './types';
 import { TICK } from './types';
+
+const VOICE_OF: Record<EnemyKind, Speaker> = { thug: 'thug', thug2: 'bruiser', redcap: 'redcap', chef: 'chef' };
 
 export class Enemy {
   readonly body: Body;
@@ -258,6 +261,10 @@ export class World {
   }
   sfx(id: SfxId, volume = 1): void {
     this.events.push({ type: 'sfx', id, volume });
+  }
+  /** Someone shouts. `e` is a goon, or null for Jack. The sound side decides how often it is heard. */
+  voice(e: Enemy | null, line: Line): void {
+    this.events.push({ type: 'voice', who: e ? VOICE_OF[e.def.kind] : 'jack', line, id: e ? e.id : 0 });
   }
   fx(kind: FxKind, pos: Vec3): void {
     this.events.push({ type: 'fx', kind, pos: { ...pos } });
@@ -711,7 +718,6 @@ export class World {
     if (e.counted) return;
     e.counted = true;
     this.stats.kos++;
-    this.sfx('ko');
   }
 
   private bumpCombo(id: string): void {
@@ -748,6 +754,7 @@ export class World {
     const heavy = m.hitClass !== 'light';
     this.hitstop = Math.max(this.hitstop, m.hitstop);
     this.sfx(heavy ? 'hitHeavy' : 'hit');
+    this.voice(e, e.hp <= 0 ? 'fall' : m.launch || m.knockdown ? 'bigHurt' : 'hurt');
     if (heavy) this.shake(m.hitClass === 'counter' ? 0.4 : 0.2);
     const y = e.body.pos.y + 1.15 * e.def.scale;
     this.fx(
@@ -824,6 +831,7 @@ export class World {
   onCounter(attacker: Enemy): void {
     this.stats.counters++;
     this.sfx('counter');
+    this.voice(null, 'counter');
     this.hitstop = 8;
     this.shake(0.3);
     this.popup('COUNTER!', 'style');
@@ -844,7 +852,7 @@ export class World {
       this.stats.damageTaken += before - p.hp;
       this.hitstop = Math.max(this.hitstop, knockdown ? 4 : 3);
       this.sfx(e.weapon ? WEAPONS[e.weapon.kind].sound : 'hitHeavy');
-      this.sfx('hurt');
+      this.voice(null, p.hp <= 0 ? 'fall' : knockdown ? 'bigHurt' : 'hurt');
       this.shake(knockdown ? 0.35 : 0.2);
       this.fx('sparkHeavy', v3(p.body.pos.x, p.body.pos.y + 1.2, p.body.pos.z));
       this.endCombo();
@@ -869,6 +877,7 @@ export class World {
     e.flash = 6;
     if (e.weapon) this.dropItem(e.weapon);
     if (e.hp <= 0) this.countKo(e);
+    this.voice(e, 'fall');
     this.focus = e;
     this.focusTimer = 200;
     this.bumpCombo(`throw-${kind}`);

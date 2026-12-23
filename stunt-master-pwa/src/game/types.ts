@@ -1,3 +1,5 @@
+import type { Line, Speaker } from './voice';
+
 /** Shared data shapes. Nothing in here touches the DOM or Three.js. */
 
 export interface Vec3 {
@@ -264,6 +266,7 @@ export type FxKind =
 
 export type GameEvent =
   | { type: 'sfx'; id: SfxId; volume?: number }
+  | { type: 'voice'; who: Speaker; line: Line; id: number }
   | { type: 'fx'; kind: FxKind; pos: Vec3 }
   | { type: 'shake'; amount: number }
   | { type: 'popup'; text: string; tone: 'style' | 'item' | 'warn' | 'big' }

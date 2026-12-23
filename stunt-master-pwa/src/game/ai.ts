@@ -117,7 +117,8 @@ export function updateEnemy(e: Enemy, w: World): void {
         const yOk = Math.abs(p.body.pos.y - b.pos.y) < 1.4;
         if (dist < ring + 0.35 && yOk && p.state !== 'down' && p.state !== 'getup') {
           e.enter('windup');
-          w.sfx('telegraph', 0.6);
+          w.sfx('telegraph', 0.35);
+          w.voice(e, 'threat');
           break;
         }
         if (e.engageT > 150) {
@@ -164,6 +165,7 @@ export function updateEnemy(e: Enemy, w: World): void {
         e.enter('attack');
         e.struck = false;
         w.sfx('whooshHeavy', 0.8);
+        w.voice(e, 'swing');
       }
       break;
     }

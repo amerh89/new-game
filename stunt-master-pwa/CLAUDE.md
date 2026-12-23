@@ -31,6 +31,7 @@ Input ----> Engine ----> World.step(command) ----> events ----> Renderer / GameA
 | `src/game/renderer.ts`, `entities.ts`, `poses.ts`, `textures.ts` | All Three.js drawing |
 | `src/game/modern/` | The modern look: `stage` builds the level, `light` stores baked light, `materials` holds the shaders, `dress` the scenery, `cast` loads characters, `post` the film pass |
 | `src/game/input.ts`, `audio.ts`, `save.ts` | Devices and cheats, synthesised sound, localStorage |
+| `src/game/voice.ts` | Shouts and grunts, synthesised from pitch, breath and vowels. `World.voice` says who shouts; `GameAudio.say` decides how often it is heard |
 | `src/ui/hud.ts`, `style.css` | HUD, touch controls, menus |
 
 Rules that keep it working:

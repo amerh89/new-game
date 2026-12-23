@@ -315,6 +315,7 @@ export class Engine {
     w.events = [];
     for (const e of ev) {
       if (e.type === 'sfx') this.audio.play(e.id, e.volume);
+      else if (e.type === 'voice') this.audio.say(e.who, e.line, e.id);
       else if (e.type === 'fx') this.renderer.effect(e.kind, e.pos);
       else if (e.type === 'shake') this.renderer.addShake(e.amount);
       else if (e.type === 'popup') this.hud.toast(e.text, e.tone);
