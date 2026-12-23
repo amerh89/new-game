@@ -2079,6 +2079,11 @@ export class TableView {
         this.bloom.strength = NEON_BLOOM.strength + this.flash * 0.6 + (game.multiball ? 0.2 : 0);
         this.bloom.radius = NEON_BLOOM.radius;
         this.bloom.threshold = NEON_BLOOM.threshold;
+      } else if (currentTable.id === 'hyperdrive') {
+        // Hyperdrive: a medium glow, so the reactor, rings and light trails shine
+        this.bloom.strength = 0.55 + this.flash * 0.6 + (game.multiball ? 0.12 : 0);
+        this.bloom.radius = 0.45;
+        this.bloom.threshold = 0.93;
       } else {
         this.bloom.strength = 0.28 + this.flash * 0.6 + (game.multiball ? 0.08 : 0);
         this.bloom.radius = 0.3;

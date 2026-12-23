@@ -7,7 +7,8 @@ import {
 } from './profile';
 import { AudioEngine } from '../audio/audio';
 import { selectTable } from '../table/layout';
-import { isTableId, type TableId } from '../table/tables';
+import { setHyperStyle, HYPER_STYLES } from '../render/hyper-art';
+import { isTableId, TABLES, type TableId } from '../table/tables';
 import { Input } from '../input/input';
 import type { TableView } from '../render/view';
 import type { HudHandle } from '../components/hud';
@@ -93,6 +94,12 @@ export class GameRuntime {
     if (!this.profile.unlockedSkins.includes(s.ballSkin)) s.ballSkin = 'chrome';
     if (!this.profile.unlockedThemes.includes(s.theme)) s.theme = 'nebula';
     if (!isTableId(s.table)) s.table = 'galactic';
+    // ?hstyle=1|2|3 previews one of the Hyperdrive looks
+    const hs = Number(new URLSearchParams(location.search).get('hstyle'));
+    if (hs === 1 || hs === 2 || hs === 3) {
+      setHyperStyle(hs);
+      TABLES.hyperdrive.palette = { ...HYPER_STYLES[hs].palette };
+    }
     selectTable(s.table as TableId);
     this.touch = isTouchDevice();
     this.snapshot = {
