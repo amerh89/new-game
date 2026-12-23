@@ -36,8 +36,15 @@ function sinkHole(g: Game) {
   // a ball resting in a mystery scoop or the portal is kicked back out first
   // (and a ball that drained under ball save is relaunched first)
   for (let i = 0; i < 240 * 6 && (g.scoopBall || g.portalBall || g.holeBall || g.autoLaunchQueue > 0) && !g.world.balls.some((x) => x.active && !x.captured); i++) g.step(1 / 240);
+  // in a multiball another ball may be sitting in the hole: let it out first
+  if (g.holeBall) {
+    for (let i = 0; i < 240 * 4 && g.holeBall; i++) g.step(1 / 240);
+    run(g, 0.6);
+  }
   const b = g.world.balls.find((x) => x.active && !x.captured)!;
   g.world.placeBall(b, BLACK_HOLE.x, BLACK_HOLE.y - 3);
+  // a ball teleported here may still remember being over the hole from its last eject
+  b.sensorsInside.delete('blackHole');
   b.vx = 0;
   b.vy = 40;
   b.layer = 0;
