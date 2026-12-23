@@ -494,7 +494,7 @@ const CLOCKWORK: TableSpec = {
     { id: 'bumper2', x: 38, y: 84.8, r: 2.2 },
   ],
   // the Alchemist scoop, low on the left: starts modes (missions)
-  hole: { x: 9.6, y: 46.5, r: 1.75, ringR: 6, ejectDeg: -112 },
+  hole: { x: 8.4, y: 46.4, r: 1.75, ringR: 6, ejectDeg: -108 },
   missionTarget: { dx: 6.2, dy: 0 },
   standupYs: [54, 54, 63, 63],
   satelliteY: 58.5,

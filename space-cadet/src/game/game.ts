@@ -1060,7 +1060,7 @@ export class Game {
     this.addScore(SCORE.blackHole, P.x, P.y, P.name);
     let hold = 1.1;
     if (!this.tilted) {
-      this.comboShot(b.x, b.y);
+      if (speed > 0) this.comboShot(b.x, b.y);
       if (this.superJackpotLit && this.multiball) hold = Math.max(hold, this.collectSuperJackpot(P.x, P.y));
       else if (this.lockLit && !this.multiball) hold = Math.max(hold, this.lockBall(P.x, P.y));
       else if (!this.multiball) {
@@ -1121,7 +1121,8 @@ export class Game {
     this.emit({ type: 'fx', kind: 'hole', x: sc.x, y: sc.y, color: '#29e3ff' });
     this.addScore(SCORE.blackHole, sc.x, sc.y, sc.name);
     if (this.tilted) return;
-    this.comboShot(b.x, b.y);
+    // a ball the flyover drops in (speed 0) already counted as a ramp shot for the combo
+    if (speed > 0) this.comboShot(b.x, b.y);
     // the mystery is ready on every other visit, so the scoop can't be farmed for awards
     this.scoopVisits++;
     if (this.scoopVisits % 2 === 1) {
