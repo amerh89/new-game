@@ -23,7 +23,7 @@ npm start          # serve the production build
 
 A 2D physics debug view is at [http://localhost:3000/debug](http://localhost:3000/debug) while the dev server is running. `Z` / `←` and `/` / `→` move the flippers. Hold Space to charge the plunger and release to launch. Add `?static` to draw the table once and stop.
 
-These query flags still work on the game itself: `?q=low|medium|high|ultra`, `?cam=classic|modern`, `?play=classic|campaign|endless|daily`, `?table=galactic|abyss|neon|hyperdrive`.
+These query flags still work on the game itself: `?q=low|medium|high|ultra`, `?cam=classic|modern`, `?play=classic|campaign|endless|daily`, `?table=galactic|abyss|neon|clockwork`.
 
 ## Deploy
 
@@ -95,20 +95,22 @@ Tables are defined in `src/table/tables.ts`; `selectTable()` in `src/table/layou
 
 The artwork is in `src/render/neon-art.ts`. Run the autopilot on it with `TABLE=neon npx tsx scripts/autoplay.ts 8`.
 
-## Fourth table: Hyperdrive
+## Fourth table: Clockwork Chronicles
 
-**Hyperdrive** is a sci-fi space odyssey drawn like a glowing starship blueprint: deep navy, a fine engineering grid, cyan schematic outlines, orange warning accents and the dashed shot-flow arrows of a layout drawing. It is built from a Hyperdrive playfield layout drawing, fitted to the shared cabinet:
+**Clockwork Chronicles: The Chrono Engine** replaces Hyperdrive as the fourth table. It is built from Amer's own steampunk layout drawing: a deep blue blueprint with brass, copper and dark wood, gears in the corners and dashed shot-flow arrows.
 
-- **Triple reactor pop bumpers** at the top, and two small **thruster** bumpers on the right where the layout drawing has its wire return rails. Without that pair the ball almost never reached a bumper (about one hit every 20 seconds of play against one every 3 to 4 seconds on the other tables).
-- The **Core Lock** (missions, ball locks for the 3-ball multiball, jackpots) up the middle on the left.
-- The **Hyper-Core Reactor** in the centre: a target lying across the playfield in front of a glowing, pulsing core that flares when you hit it.
-- The **Black Hole** mystery scoop, left of centre: it holds the ball, gives a random award (points, light lock, a 15-second ball saver, bonus up, bumpers up, kickback, or, rarely, extra ball lit) and kicks the ball back out.
-- **W-A-R-P** targets (four) up the left wall and **F-U-E-L** drop targets (four) on the right. The banks score and light things the same way as on the other tables.
-- **A-B-C** skill rollovers at the top, the **Warp Ramp** and **Hyperlane** crossing over the top of the table, the left **spinner**, the left **kickback** (ball saver), slingshots, outer orbits and the plunger skill shot.
-- Ranks run from **Recruit** to **Warp Legend**, and the missions become flights (Ignition, Refuel, Orbit Run, Core Dive, Dogfight and so on).
-- The layout drawing also had an upper mini-flipper and an upper mini-loop. They are left out: the top of the shared cabinet already holds the top lanes and both ramps, so there is no room, and a flipper that small could not be aimed on a phone.
+- **H-O-U-R lanes** at the top (four lanes; the flashing one is the skill shot).
+- **Time Portal** (top right): the lock. Light the lock, then shoot the portal twice for a 3-ball multiball; during multiball it gives the super jackpot.
+- **Steam Valve** (top left): the mystery scoop. The mystery is ready on every other visit. It kicks the ball onto the **upper mini-flipper**, which works with the left flipper button and aims at the portal and the lanes.
+- **Chrono Crossover** and **Gear-Train Flyover**: two copper wire ramps that cross over the middle. The crossover (right flipper) drops the ball into the Time Portal; the flyover (left flipper) drops it into the Steam Valve.
+- **Three gear pop bumpers**, **T-I-M-E drop targets** on the left, and the **Alchemist** scoop below them, which starts modes (missions).
+- **Chrono Engine**: a big clock in the middle that counts as a hit on every bash, with four **GEAR CHARGE** targets on its corners and two mode-select targets on its sides.
+- **Time Crystal**: a captive ball on the right; every third hit lights the lock.
+- The Chrono Orbit with its gear spinner, the steam kickback, the slingshots and the plunger lane are the shared cabinet.
 
-Tables can now say how many drop targets their bank has (`dropCount`), put the satellite target across the playfield (`satelliteAt`) and add a mystery scoop (`scoop`); the other three tables are unchanged. The artwork is in `src/render/hyper-art.ts`. Run the autopilot on it with `TABLE=hyperdrive npx tsx scripts/autoplay.ts 8`.
+To make room for all of it on a phone screen, a few parts sit a little away from the drawing: the Time Crystal is a little higher and further right so the left flipper can reach it, the bumpers are spaced so a ball can never be trapped between them, and the ramps are entered from below (like a real machine) while still crossing in the middle.
+
+New table options in `tables.ts` make this possible without touching the other three tables: `lanes`, `spinnerY`, `miniFlipper`, `rampRoutes`, `rampFeeds`, `wireRamps`, `portal`, `ringAt`, `standupsAt`, `missionTargetsAt`, `dropsFaceRight`, `bashToy`, `captive`, `pocketFlare`, `pocketRoof`, `caps` and `insertAt`. The artwork is in `src/render/clock-art.ts`. Run the autopilot on it with `TABLE=clockwork npx tsx scripts/autoplay.ts 8`.
 
 ## Ranks and missions
 
