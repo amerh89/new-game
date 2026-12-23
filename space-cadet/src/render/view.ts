@@ -19,7 +19,7 @@ import {
   drawRoughness, drawWood, drawBrushed, drawGlassSheen, PF, PF_W, PF_H,
 } from './textures';
 import { drawNeonChase, drawLedDot, drawStreetPulse, drawSoftGlow, drawSpill } from './neon-art';
-import { drawClockFace } from './clock-art';
+import { drawClockFace, drawGearCap } from './clock-art';
 import { Particles, Rings, Popups } from './particles';
 import { loadRoomHDR, loadCabinetWood } from './assets';
 
@@ -842,7 +842,7 @@ export class TableView {
       this.disposables.push(lampMat);
       const lamp = new THREE.Mesh(lampGeo, lampMat);
       lamp.position.y = 1.25;
-      const capTex = canvasTexture(drawBumperCap(color), true, 8);
+      const capTex = canvasTexture(currentTable.id === 'clockwork' ? drawGearCap() : drawBumperCap(color), true, 8);
       const capMat = this.phys({ map: capTex, emissive: new THREE.Color(0xffffff), emissiveMap: capTex, emissiveIntensity: 0.6, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06 });
       const cap = new THREE.Mesh(capGeo, capMat);
       cap.position.y = 2.05;
@@ -1404,7 +1404,7 @@ export class TableView {
     this.table.add(lip);
     // animated accretion disc
     this.holeMat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : currentTable.id === 'neon' ? 0xff2bd6 : currentTable.id === 'clockwork' ? 0xff9a3d : 0x8a4dff) }, colB: { value: new THREE.Color(this.theme.accent) } },
+      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : currentTable.id === 'neon' ? 0xff2bd6 : currentTable.id === 'clockwork' ? 0xd94fb0 : 0x8a4dff) }, colB: { value: new THREE.Color(currentTable.id === 'clockwork' ? '#ffb347' : this.theme.accent) } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: /* glsl */ `
         uniform float time; uniform float intensity; uniform vec3 colA; uniform vec3 colB; varying vec2 vUv;
@@ -1423,7 +1423,9 @@ export class TableView {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const disc = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), this.holeMat);
+    // the clockwork Alchemist sits by the wall, so its swirl is smaller
+    const discSize = currentTable.id === 'clockwork' ? 7.5 : 14;
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(discSize, discSize), this.holeMat);
     disc.rotation.x = -Math.PI / 2;
     tp(x, y, 0.06, disc.position);
     disc.renderOrder = 5;

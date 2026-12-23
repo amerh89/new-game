@@ -99,9 +99,9 @@ export function drawClockPlayfield(theme: Theme, res: number): HTMLCanvasElement
 
   // deep blueprint blue, a touch lighter in the middle
   const base = g.createLinearGradient(0, 0, 0, H);
-  base.addColorStop(0, '#173252');
-  base.addColorStop(0.5, '#1c3d61');
-  base.addColorStop(1, '#102640');
+  base.addColorStop(0, '#1f4670');
+  base.addColorStop(0.5, '#265082');
+  base.addColorStop(1, '#173658');
   g.fillStyle = base;
   g.fillRect(0, 0, W, H);
   {
@@ -519,4 +519,31 @@ export function drawClockBackglassScene(g: CanvasRenderingContext2D, W: number, 
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
   g.globalCompositeOperation = 'source-over';
+}
+
+/** a gear bumper cap: a brass gear printed round a glowing amber bulb */
+export function drawGearCap(): HTMLCanvasElement {
+  const N = 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#3a2410';
+  g.fillRect(0, 0, N, N);
+  paintGear(g, N / 2, N / 2, N * 0.48, 12, 0.2, BRASS, 1, 6);
+  const bulb = g.createRadialGradient(N / 2 - 10, N / 2 - 10, 2, N / 2, N / 2, N * 0.2);
+  bulb.addColorStop(0, '#fff6d8');
+  bulb.addColorStop(0.4, '#ffd27a');
+  bulb.addColorStop(1, '#c26a14');
+  g.fillStyle = bulb;
+  g.beginPath(); g.arc(N / 2, N / 2, N * 0.2, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#6a3e14';
+  g.lineWidth = 3;
+  g.stroke();
+  // the filament
+  g.strokeStyle = 'rgba(255,255,255,0.85)';
+  g.lineWidth = 2.5;
+  g.beginPath();
+  for (let k = 0; k <= 6; k++) g.lineTo(N / 2 - 18 + k * 6, N / 2 + (k % 2 ? -6 : 6));
+  g.stroke();
+  return c;
 }
