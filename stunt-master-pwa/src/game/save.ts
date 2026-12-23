@@ -2,7 +2,7 @@ import { betterGrade } from './combat';
 import type { Grade } from './types';
 
 export interface Settings {
-  render: 'ps1' | 'hd';
+  render: 'modern' | 'ps1';
   sfx: boolean;
   music: boolean;
 }
@@ -14,17 +14,21 @@ export interface LevelRecord {
 }
 export interface SaveData {
   version: 1;
+  /** Raised when a new look becomes the default, so old saves move to it once. */
+  look: number;
   settings: Settings;
   records: Record<string, LevelRecord>;
   unlocks: string[];
   cheats: { levelSelect: boolean; allDragons: boolean };
 }
 
+const LOOK = 2;
 const KEY = 'stunt-master-chinatown';
 
 export const defaultSave = (): SaveData => ({
   version: 1,
-  settings: { render: 'ps1', sfx: true, music: true },
+  look: LOOK,
+  settings: { render: 'modern', sfx: true, music: true },
   records: {},
   unlocks: [],
   cheats: { levelSelect: false, allDragons: false },
@@ -59,7 +63,8 @@ export class SaveFile {
       if (p.version !== 1) return d;
       return {
         version: 1,
-        settings: { ...d.settings, ...p.settings },
+        look: LOOK,
+        settings: { ...d.settings, ...p.settings, ...(p.look === LOOK && p.settings?.render === 'ps1' ? { render: 'ps1' as const } : { render: 'modern' as const }) },
         records: { ...p.records },
         unlocks: Array.isArray(p.unlocks) ? p.unlocks : [],
         cheats: { ...d.cheats, ...p.cheats },

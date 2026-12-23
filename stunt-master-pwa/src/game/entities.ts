@@ -141,25 +141,37 @@ const PROBES: [Joint, [number, number, number]][] = [
   ['head', [0, 0.16, 0.12]], ['head', [0, 0.18, -0.12]],
 ];
 
+/** What the modern look supplies in place of the PS1 parts. */
+export interface ModernBody {
+  geometry: THREE.BufferGeometry;
+  material: THREE.MeshStandardMaterial;
+  inverses(joints: Record<Joint, THREE.Object3D>): THREE.Matrix4[];
+  weapon(kind: WeaponKind): THREE.Mesh;
+  shoulder: readonly number[];
+  /** Called when the character leaves, to stop tracking its light. */
+  release(): void;
+}
+
 /** An articulated character: hips -> torso -> head / arms, hips -> legs. */
 export class Rig {
   readonly root = new THREE.Group();
   private readonly pivot = new THREE.Group();
   readonly joints: Record<Joint, THREE.Group>;
   readonly hand = new THREE.Group();
-  private readonly mat: THREE.MeshLambertMaterial;
-  private readonly faceMat: THREE.MeshLambertMaterial;
+  private readonly mat: THREE.MeshLambertMaterial | THREE.MeshStandardMaterial;
+  private readonly faceMat: THREE.MeshLambertMaterial | null;
   private readonly cur: Record<Joint, [number, number, number]>;
   private hipY = 0.9;
   private hop = 0;
   private fwd = 0;
   weapon: THREE.Mesh | null = null;
+  private skeleton: THREE.Skeleton | null = null;
   weaponKind: WeaponKind | null = null;
 
-  constructor(readonly look: Look) {
-    this.mat = partMaterial.clone();
-    ps1(this.mat);
-    this.faceMat = ps1(new THREE.MeshLambertMaterial({ map: faceTexture(look.key, look.face) }));
+  constructor(
+    readonly look: Look,
+    private readonly modern?: ModernBody,
+  ) {
     const j = {} as Record<Joint, THREE.Group>;
     this.cur = {} as Record<Joint, [number, number, number]>;
     for (const n of JOINTS) {
@@ -167,6 +179,21 @@ export class Rig {
       this.cur[n] = [0, 0, 0];
     }
     this.joints = j;
+    if (modern) {
+      this.mat = modern.material;
+      this.faceMat = null;
+      this.connect();
+      // The skeleton stays the same; one smooth mesh follows it.
+      const skin = new THREE.SkinnedMesh(modern.geometry, modern.material);
+      this.skeleton = new THREE.Skeleton(JOINTS.map((n) => j[n]) as unknown as THREE.Bone[], modern.inverses(j));
+      skin.bind(this.skeleton, new THREE.Matrix4());
+      skin.castShadow = skin.receiveShadow = true;
+      skin.frustumCulled = false;
+      this.root.add(skin);
+      return;
+    }
+    this.mat = ps1(partMaterial.clone());
+    this.faceMat = ps1(new THREE.MeshLambertMaterial({ map: faceTexture(look.key, look.face) }));
     const L = look;
     const b = L.bulk;
     const add = (n: Joint, parts: THREE.BufferGeometry[]): void => {
@@ -272,15 +299,22 @@ export class Rig {
       ]);
     }
 
-    // Skeleton
+    this.connect();
+  }
+
+  /** Put the joints together into a skeleton. */
+  private connect(): void {
+    const j = this.joints;
+    const b = this.look.bulk;
     this.root.add(this.pivot);
     this.pivot.add(j.hips);
     j.hips.add(j.torso, j.lL, j.lR);
     j.torso.position.y = 0.1;
     j.torso.add(j.head, j.aL, j.aR);
     j.head.position.y = 0.57;
-    j.aL.position.set(0.25 * b, 0.46, 0);
-    j.aR.position.set(-0.25 * b, 0.46, 0);
+    const [sx, sy] = this.modern ? (this.modern.shoulder as [number, number]) : [0.25, 0.46];
+    j.aL.position.set(sx * b, sy, 0);
+    j.aR.position.set(-sx * b, sy, 0);
     j.aL.add(j.aL2);
     j.aR.add(j.aR2);
     j.aL2.position.y = j.aR2.position.y = -0.26;
@@ -292,7 +326,7 @@ export class Rig {
     j.aR2.add(this.hand);
     this.hand.position.set(0, -0.26, 0.02);
     this.hand.rotation.x = -0.6;
-    this.root.scale.setScalar(L.scale);
+    this.root.scale.setScalar(this.look.scale);
   }
 
   /** Move the joints toward a pose. `rate` is how snappy the blend is. */
@@ -325,7 +359,7 @@ export class Rig {
   /** White-hot when struck, pulsing orange while telegraphing. */
   glow(r: number, gr: number, b: number): void {
     this.mat.emissive.setRGB(r, gr, b);
-    this.faceMat.emissive.setRGB(r, gr, b);
+    this.faceMat?.emissive.setRGB(r, gr, b);
   }
 
   hold(kind: WeaponKind | null): void {
@@ -334,7 +368,7 @@ export class Rig {
     this.weapon = null;
     this.weaponKind = kind;
     if (kind) {
-      this.weapon = weaponMesh(kind);
+      this.weapon = this.modern ? this.modern.weapon(kind) : weaponMesh(kind);
       this.hand.add(this.weapon);
     }
   }
@@ -352,19 +386,28 @@ export class Rig {
   }
 
   dispose(): void {
+    if (this.modern) {
+      this.modern.release();
+      this.skeleton?.dispose();
+      this.mat.dispose();
+      return;
+    }
     this.root.traverse((o) => {
       if (o instanceof THREE.Mesh && o.material === this.mat) o.geometry.dispose();
     });
     this.mat.dispose();
-    this.faceMat.dispose();
+    this.faceMat?.dispose();
   }
 }
 
-export const heroRig = (): Rig => new Rig(HERO);
-export const enemyRig = (kind: EnemyKind, variant: number): Rig => {
+type Dresser = (look: Look) => ModernBody;
+export const heroRig = (modern?: Dresser): Rig => new Rig(HERO, modern?.(HERO));
+export const enemyRig = (kind: EnemyKind, variant: number, modern?: Dresser): Rig => {
   const looks = LOOKS[kind];
-  return new Rig(looks[variant % looks.length]!);
+  const look = looks[variant % looks.length]!;
+  return new Rig(look, modern?.(look));
 };
+export const ALL_LOOKS: readonly Look[] = [HERO, ...Object.values(LOOKS).flat()];
 
 // ---------------------------------------------------------------- weapons
 const weaponGeo = new Map<WeaponKind, THREE.BufferGeometry>();

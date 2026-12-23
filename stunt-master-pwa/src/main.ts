@@ -2,6 +2,8 @@ import './ui/style.css';
 import { GameAudio } from './game/audio';
 import { Engine } from './game/engine';
 import { Input } from './game/input';
+import { loadPeople } from './game/modern/cast';
+import { loadPhotos } from './game/modern/materials';
 import { Renderer } from './game/renderer';
 import { SaveFile } from './game/save';
 import { FONT } from './game/textures';
@@ -13,6 +15,8 @@ async function boot(): Promise<void> {
 
   const canvas = document.querySelector<HTMLCanvasElement>('#view')!;
   const hudRoot = document.querySelector<HTMLElement>('#hud')!;
+  const loading = document.querySelector<HTMLElement>('#loading')!;
+  const bar = loading.querySelector<HTMLElement>('i')!;
   const input = new Input(window);
   const audio = new GameAudio();
   const save = SaveFile.browser();
@@ -20,6 +24,12 @@ async function boot(): Promise<void> {
     button: (b, down) => input.touchButton(b, down),
     move: (x, y) => input.touchMove(x, y),
   });
+
+  // Without the photo materials the PS1 picture still works, so a failed download is not fatal.
+  const photos = await Promise.all([loadPeople(), loadPhotos((k) => (bar.style.transform = `scaleX(${k * 0.85})`))]).then(() => true, () => false);
+  if (!photos) save.data.settings.render = 'ps1';
+  bar.style.transform = 'scaleX(1)';
+  await new Promise((r) => setTimeout(r, 60));
 
   let renderer: Renderer;
   try {
@@ -78,6 +88,7 @@ async function boot(): Promise<void> {
     if (!lost) engine.frame(now);
   };
   requestAnimationFrame(loop);
+  loading.classList.add('gone');
 
   if (new URLSearchParams(location.search).has('debug')) {
     (window as unknown as { __stunt: unknown }).__stunt = { engine, renderer, input, audio, hud, save };

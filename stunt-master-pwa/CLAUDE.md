@@ -29,6 +29,7 @@ Input ----> Engine ----> World.step(command) ----> events ----> Renderer / GameA
 | `src/game/levelData.ts` | Level 1 as plain data |
 | `src/game/engine.ts` | Fixed step, camera rail, title flyover, screen changes |
 | `src/game/renderer.ts`, `entities.ts`, `poses.ts`, `textures.ts` | All Three.js drawing |
+| `src/game/modern/` | The modern look: `stage` builds the level, `light` stores baked light, `materials` holds the shaders, `dress` the scenery, `cast` loads characters, `post` the film pass |
 | `src/game/input.ts`, `audio.ts`, `save.ts` | Devices and cheats, synthesised sound, localStorage |
 | `src/ui/hud.ts`, `style.css` | HUD, touch controls, menus |
 
@@ -42,6 +43,18 @@ Rules that keep it working:
   still pass; if it cannot, the level may be impossible for people too.
 - Collision uses capsules; poses reach further. `limbPush` slides the drawn figure back so limbs stop at walls.
 - Look at the game after visual changes. `?debug` exposes `window.__stunt`; `engine.autopilot` can take the bot's commands.
+
+## The two looks
+
+- `modern` (default) and `ps1` share the simulation, poses and camera. `Renderer.setMode` swaps them; the built modern stage is kept.
+- Modern light is worked out on load by `LightField` (sky, one bounce, lamps with shadows) and stored on vertices. Moving
+  things get a `ProbeLight` instead. The only real-time light is the sun.
+- Characters are sculpted in `modern/people.ts`, which is not shipped. After changing it run `node scripts/make-people.mjs`
+  to refresh `src/assets/people.bin`.
+- Joint names and lengths must stay the same as the PS1 rig, or the poses break.
+- Budget: about 1 million triangles a frame including shadow and mirror passes, and under 350 draw calls. If a device is
+  slow the renderer lowers resolution first, then drops the mirror.
+- Raise `LOOK` in `save.ts` only when old saves should move to a new default look.
 
 ## Railway constraints (static Website, no container)
 
@@ -68,7 +81,8 @@ Rules that keep it working:
 
 ## Content rules
 
-Original names, art and sound only. No ROM assets, logos or real-person likenesses. No runtime downloads.
+Original names, art and sound only. No ROM assets, logos or real-person likenesses. No downloads from other sites at run
+time. The owner allowed CC0 surface scans from Poly Haven; list any new ones in `src/assets/materials/SOURCES.md`.
 
 ## Roadmap
 
