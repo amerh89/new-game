@@ -2,8 +2,8 @@ import * as THREE from 'three';
 
 const VERT = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 const DOWN = `
-  uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uFirst; varying vec2 vUv;
-  vec3 s(vec2 o){ return min(texture2D(tSrc, vUv + o * uTexel).rgb, vec3(24.0)); }
+  uniform sampler2D tSrc; uniform vec2 uTexel; uniform float uFirst; uniform float uPart; varying vec2 vUv;
+  vec3 s(vec2 o){ return min(texture2D(tSrc, min((vUv + o * uTexel / uPart) * uPart, vec2(uPart) - uTexel)).rgb, vec3(24.0)); }
   float w(vec3 c){ return 1.0 / (1.0 + max(c.r, max(c.g, c.b)) * uFirst); }
   void main(){
     vec3 a = s(vec2(-1.0,-1.0)), b = s(vec2(1.0,-1.0)), c = s(vec2(-1.0,1.0)), d = s(vec2(1.0,1.0)), e = s(vec2(0.0));
@@ -23,7 +23,7 @@ const UP = `
     gl_FragColor = vec4(r / 16.0, 1.0);
   }`;
 const FINAL = `
-  uniform sampler2D tScene; uniform sampler2D tBloom; uniform float uFlash; uniform vec3 uFlashColor; uniform float uFade; uniform float uTime; uniform vec2 uRes;
+  uniform sampler2D tScene; uniform sampler2D tBloom; uniform float uFlash; uniform vec3 uFlashColor; uniform float uFade; uniform float uTime; uniform vec2 uRes; uniform float uPart;
   varying vec2 vUv;
   vec3 aces(vec3 v){
     const mat3 I = mat3(0.59719,0.07600,0.02840, 0.35458,0.90834,0.13383, 0.04823,0.01566,0.83777);
@@ -35,7 +35,7 @@ const FINAL = `
   }
   float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   void main(){
-    vec3 c = texture2D(tScene, vUv).rgb;
+    vec3 c = texture2D(tScene, min(vUv * uPart, vec2(uPart) - uRes)).rgb;
     vec3 bloom = texture2D(tBloom, vUv).rgb;
     c += bloom * 0.34;
     c = aces(c * 1.95);
@@ -65,7 +65,7 @@ export class Film {
   constructor(flashColor: THREE.Color) {
     const mk = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>): THREE.ShaderMaterial =>
       new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader, uniforms, depthTest: false, depthWrite: false });
-    this.down = mk(DOWN, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 } });
+    this.down = mk(DOWN, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() }, uFirst: { value: 0 }, uPart: { value: 1 } });
     this.up = mk(UP, { tSrc: { value: null }, uTexel: { value: new THREE.Vector2() } });
     this.up.blending = THREE.CustomBlending;
     this.up.blendSrc = THREE.OneFactor;
@@ -73,7 +73,7 @@ export class Film {
     this.up.blendEquation = THREE.AddEquation;
     this.up.transparent = true;
     this.final = mk(FINAL, {
-      tScene: { value: null }, tBloom: { value: null }, uFlash: { value: 0 }, uFlashColor: { value: flashColor }, uFade: { value: 1 }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2() },
+      tScene: { value: null }, tBloom: { value: null }, uFlash: { value: 0 }, uFlashColor: { value: flashColor }, uFade: { value: 1 }, uTime: { value: 0 }, uRes: { value: new THREE.Vector2() }, uPart: { value: 1 },
     });
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.final);
     this.quad.frustumCulled = false;
@@ -96,7 +96,8 @@ export class Film {
     gl.render(this.scene, this.cam);
   }
 
-  render(gl: THREE.WebGLRenderer, src: THREE.WebGLRenderTarget, time: number, flash: number, fade: number): void {
+  /** `part` is how much of the source picture was drawn, per side. */
+  render(gl: THREE.WebGLRenderer, src: THREE.WebGLRenderTarget, part: number, time: number, flash: number, fade: number): void {
     const auto = gl.autoClear;
     gl.autoClear = false;
     let from = src;
@@ -104,6 +105,7 @@ export class Film {
       this.down.uniforms.tSrc!.value = from.texture;
       (this.down.uniforms.uTexel!.value as THREE.Vector2).set(1 / from.width, 1 / from.height);
       this.down.uniforms.uFirst!.value = i === 0 ? 1 : 0;
+      this.down.uniforms.uPart!.value = i === 0 ? part : 1;
       this.pass(gl, this.down, t);
       from = t;
     });
@@ -116,6 +118,8 @@ export class Film {
     const u = this.final.uniforms;
     u.tScene!.value = src.texture;
     u.tBloom!.value = this.chain[0]!.texture;
+    u.uPart!.value = part;
+    (u.uRes!.value as THREE.Vector2).set(0.75 / src.width, 0.75 / src.height);
     u.uTime!.value = time;
     u.uFlash!.value = flash;
     u.uFade!.value = fade;

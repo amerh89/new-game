@@ -311,9 +311,7 @@ export class Hud {
       r.comboN!.textContent = v;
       const m = styleMultiplier(w.combo);
       r.comboX!.textContent = m > 1 ? `HITS  X${m}` : 'HITS';
-      r.combo!.classList.remove('bump');
-      void r.combo!.offsetWidth;
-      r.combo!.classList.add('bump');
+      r.comboN!.animate([{ transform: 'scale(1.5)' }, { transform: 'none' }], 160);
     });
     this.put('hint', w.activeEncounter ? '' : (w.hint ?? ''), (v) => {
       r.hint!.classList.toggle('on', v !== '');
@@ -488,7 +486,7 @@ export class Hud {
     const box = this.screen.querySelector<HTMLElement>('.diag');
     if (!box) return;
     const text = d.connected
-      ? `<b>CONTROLLER OK</b><br>${d.id.replace(/[<>&]/g, '').slice(0, 44)}<br>MAP ${d.mapping}  STICKS ${d.axes.map((a) => a.toFixed(2)).join(' ')}<br>PRESSED ${d.buttons.join(' ') || '-'}`
+      ? `<b>CONTROLLER OK</b><br>${d.id.replace(/[<>&]/g, '').slice(0, 34)}  ${d.mapping}<br>STICKS ${d.axes.map((a) => a.toFixed(1)).join(' ')}  PRESSED ${d.buttons.join(' ') || '-'}`
       : `<b>NO CONTROLLER</b><br>Pair a DualSense in Bluetooth settings, then press any button.`;
     this.put('diag', `${text}<br>VIEW ${resolution}`, (v) => (box.innerHTML = v));
   }

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
+  ALL_LOOKS,
   box,
   enemyRig,
   heroRig,
@@ -19,6 +20,7 @@ import { groundBelow, limbPush } from './physics';
 import type { Player } from './player';
 import { poses, strikePhase, strikePose } from './poses';
 import type { Pose } from './poses';
+import { Governor } from './modern/governor';
 import { SUN_DIR } from './modern/light';
 import { Film } from './modern/post';
 import { ModernStage } from './modern/stage';
@@ -41,8 +43,7 @@ import type { Enemy, World } from './world';
 export type RenderMode = 'modern' | 'ps1';
 export const PS1_WIDTH = 568;
 export const PS1_HEIGHT = 320;
-const MAX_DPR = 2;
-const MIN_SCALE = 0.85;
+const MAX_DPR = 1.6;
 
 export interface CameraView {
   pos: Vec3;
@@ -333,15 +334,14 @@ export class Renderer {
   mode: RenderMode = 'ps1';
   private level: LevelData | null = null;
   private stage: ModernStage | null = null;
+  private warm: ModernStage | null = null;
   private built: { level: LevelData; stage: ModernStage; sky: THREE.Texture } | null = null;
-  /** Set when a device cannot keep up even at the lowest resolution. */
-  private lite = false;
+  private turn = 0;
+  private readonly lastLook = new THREE.Vector3(1e9, 0, 0);
   private readonly film: Film;
   /** Lights and backdrop of the PS1 picture. */
   private readonly classic = new THREE.Group();
-  private hdScale = MAX_DPR;
-  private slow = 0;
-  private fast = 0;
+  private readonly governor = new Governor();
 
   private readonly sun = new THREE.DirectionalLight('#ffd2a0', 2.7);
   private readonly lamps: THREE.PointLight[] = [];
@@ -442,7 +442,6 @@ export class Renderer {
   setMode(mode: RenderMode): void {
     const changed = this.mode !== mode;
     this.mode = mode;
-    this.hdScale = Math.min(1.6, window.devicePixelRatio || 1);
     this.resize();
     if (changed && this.level) {
       this.loadLevel(this.level);
@@ -454,7 +453,7 @@ export class Renderer {
     const w = Math.max(1, this.canvas.clientWidth || window.innerWidth);
     const h = Math.max(1, this.canvas.clientHeight || window.innerHeight);
     const classic = this.mode === 'ps1';
-    const outScale = classic ? Math.min(2, window.devicePixelRatio || 1) : this.hdScale;
+    const outScale = classic ? Math.min(2, window.devicePixelRatio || 1) : Math.min(MAX_DPR, window.devicePixelRatio || 1);
     this.gl.setPixelRatio(1);
     this.gl.setSize(Math.round(w * outScale), Math.round(h * outScale), false);
     const tw = classic ? PS1_WIDTH : Math.round(w * outScale);
@@ -475,33 +474,24 @@ export class Renderer {
     this.camera.updateProjectionMatrix();
   }
 
-  /** Crisp HD lowers its resolution when frames run long, and recovers slowly. */
+  /** Draw into part of the target instead of rebuilding it, so changing sharpness costs nothing. */
   private adapt(dt: number): void {
     if (this.mode !== 'modern') return;
-    if (dt > 1 / 45) {
-      this.slow++;
-      this.fast = 0;
-    } else {
-      this.fast++;
-      if (this.slow > 0) this.slow -= 0.5;
-    }
-    const cap = Math.min(MAX_DPR, window.devicePixelRatio || 1);
-    if (this.slow > 40 && this.hdScale > MIN_SCALE) {
-      this.hdScale = Math.max(MIN_SCALE, this.hdScale - 0.25);
-      this.slow = 0;
-      this.resize();
-    } else if (this.slow > 90 && !this.lite) {
-      this.lite = true;
-      this.slow = 0;
-    } else if (this.fast > 1800 && this.hdScale < cap) {
-      this.hdScale = Math.min(cap, this.hdScale + 0.25);
-      this.fast = 0;
-      this.resize();
-    }
+    this.governor.tick(dt);
+    const w = Math.round(this.target.width * this.governor.scale);
+    const h = Math.round(this.target.height * this.governor.scale);
+    this.target.viewport.set(0, 0, w, h);
+    this.target.scissor.set(0, 0, w, h);
+    this.target.scissorTest = true;
+  }
+
+  get speed(): string {
+    return this.governor.report();
   }
 
   get resolution(): string {
-    return `${this.target.width}x${this.target.height}`;
+    const k = this.mode === 'modern' ? this.governor.scale : 1;
+    return `${Math.round(this.target.width * k)}x${Math.round(this.target.height * k)}`;
   }
 
   // ------------------------------------------------------------- level
@@ -517,6 +507,7 @@ export class Renderer {
     this.water = null;
     const modern = this.mode === 'modern';
     this.classic.visible = !modern;
+    this.gl.shadowMap.autoUpdate = !modern;
     this.pointStyle.value = modern ? 1 : 0;
     if (modern) {
       this.scene.background = null;
@@ -816,8 +807,43 @@ export class Renderer {
     this.solidFx.list.length = 0;
     this.glowFx.list.length = 0;
     this.shake = this.flash = 0;
-    // Prepare every shader now rather than the first time something comes into view.
-    if (st) this.gl.compile(this.scene, this.camera);
+    if (st) this.warmUp(st);
+  }
+
+  /**
+   * Draw everything once, seen or not, while the loading bar is up. Otherwise each
+   * building, character and weapon is sent to the graphics chip the first time it
+   * comes into view, which shows as a stutter.
+   */
+  private warmUp(st: ModernStage): void {
+    if (this.warm === st) return;
+    this.warm = st;
+    const extra = new THREE.Group();
+    const at: Vec3 = { x: 0, y: 0, z: 0 };
+    const rigs = ALL_LOOKS.map((l) => new Rig(l, st.body(l, at)));
+    const probe = st.track(at);
+    extra.add(...rigs.map((r) => r.root), ...(['pan', 'pot', 'broom', 'chair'] as const).map((k) => st.weaponMesh(k, probe)), ...(['dragon', 'gold', 'takeout'] as const).map((k) => pickupMesh(k)), starRing());
+    this.scene.add(extra);
+    const undo: (() => void)[] = [];
+    this.scene.traverse((o) => {
+      const { visible, frustumCulled } = o;
+      undo.push(() => {
+        o.visible = visible;
+        o.frustumCulled = frustumCulled;
+      });
+      if (o !== this.classic) o.visible = true;
+      o.frustumCulled = false;
+    });
+    this.gl.shadowMap.needsUpdate = true;
+    this.camera.updateMatrixWorld();
+    st.reflect(this.scene, this.camera, -50, []);
+    this.gl.setRenderTarget(this.target);
+    this.gl.render(this.scene, this.camera);
+    this.gl.setRenderTarget(null);
+    for (const f of undo) f();
+    this.scene.remove(extra);
+    for (const r of rigs) r.dispose();
+    st.untrack(probe);
   }
 
   private makeActor(rig: Rig): Actor {
@@ -991,17 +1017,22 @@ export class Renderer {
     }
     this.solidFx.update(dt);
     this.glowFx.update(dt);
-    this.pointScale.value = this.target.height / (2 * Math.tan((cam.fov * Math.PI) / 360));
+    this.pointScale.value = (this.target.height * this.governor.scale) / (2 * Math.tan((cam.fov * Math.PI) / 360));
     this.flash = Math.max(0, this.flash - dt * 2.4);
     st.update(dt, cam);
     this.gl.info.reset();
     const floor = this.world ? groundBelow(this.walls, view.look.x, view.look.y + 0.5, view.look.z) : 0;
-    if (this.lite) st.stillWater();
-    else st.reflect(this.scene, cam, floor ?? 0, [this.solidFx.mesh]);
+    // Shadows and the mirror take turns, so no single frame carries both.
+    const cut = this.lastLook.distanceToSquared(cam.position) > 4;
+    this.lastLook.copy(cam.position);
+    this.turn ^= 1;
+    if (this.governor.lite) st.stillWater();
+    else if (cut || this.turn) st.reflect(this.scene, cam, floor ?? 0, [this.solidFx.mesh]);
+    this.gl.shadowMap.needsUpdate = cut || !this.turn || this.governor.lite;
     this.gl.setRenderTarget(this.target);
     this.gl.clear();
     this.gl.render(this.scene, cam);
-    this.film.render(this.gl, this.target, this.time, this.flash, this.fade);
+    this.film.render(this.gl, this.target, this.governor.scale, this.time, this.flash, this.fade);
   }
 
   private syncWorld(w: World, alpha: number, dt: number): void {

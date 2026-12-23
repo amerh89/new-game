@@ -463,12 +463,9 @@ export class ModernStage {
     e[14] = c.w;
     const was = [...this.ground, ...hide].map((o) => [o, o.visible] as const);
     for (const [o] of was) o.visible = false;
-    const auto = this.gl.shadowMap.autoUpdate;
-    this.gl.shadowMap.autoUpdate = false;
     this.gl.setRenderTarget(this.mirror);
     this.gl.clear();
     this.gl.render(scene, v);
-    this.gl.shadowMap.autoUpdate = auto;
     for (const [o, on] of was) o.visible = on;
   }
 
@@ -478,7 +475,7 @@ export class ModernStage {
   }
 
   resize(w: number, h: number): void {
-    this.mirror.setSize(Math.round(w * 0.5), Math.round(h * 0.5));
+    this.mirror.setSize(Math.round(w * 0.42), Math.round(h * 0.42));
   }
 }
 

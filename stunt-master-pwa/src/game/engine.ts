@@ -354,7 +354,7 @@ export class Engine {
     // Safari ignores controller presses when deciding whether a page may play sound.
     const { sfx, music } = this.save.data.settings;
     this.hud.setSoundNote(this.mode === 'playing' && (sfx || music) && !this.audio.running);
-    if (this.mode === 'paused') this.hud.updateDiagnostics(this.input.diagnostics(), `${this.renderer.resolution}  SOUND ${this.audio.status}`);
+    if (this.mode === 'paused') this.hud.updateDiagnostics(this.input.diagnostics(), `${this.renderer.resolution}  SOUND ${this.audio.status}<br>SPEED ${this.renderer.speed}`);
     if (this.mode === 'playing' && dist2d(view.look, this.world.player.body.pos) > 30) this.rail.snap();
     this.renderer.render(view, alpha, this.mode === 'paused' ? 0 : dt);
   }
