@@ -1342,7 +1342,9 @@ export class TableView {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
-    const disc = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), this.holeMat);
+    // Hyperdrive's core lock has its own glowing portal art, so its disc is smaller
+    const discSize = currentTable.id === 'hyperdrive' ? 10 : 14;
+    const disc = new THREE.Mesh(new THREE.PlaneGeometry(discSize, discSize), this.holeMat);
     disc.rotation.x = -Math.PI / 2;
     tp(x, y, 0.06, disc.position);
     disc.renderOrder = 5;

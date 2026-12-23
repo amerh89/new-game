@@ -52,18 +52,23 @@ export const HYPER_STYLES: Record<HyperStyle, {
   /** main glow, second glow, warm accent, letter colour */
   c1: string; c2: string; c3: string; letter: string;
   palette: { primary: string; secondary: string; accent: string; ambient: string };
+  /** ramp colours: left (Warp Ramp) and right (Hyperlane) */
+  ramps: [string, string];
 }> = {
   1: {
     name: 'Warp Jump', c1: CYAN, c2: VIOLET, c3: ORANGE, letter: YELLOW,
     palette: { primary: '#29e3ff', secondary: '#8a5cff', accent: '#ff4fd8', ambient: '#0b1236' },
+    ramps: ['#ff4fd8', '#29e3ff'],
   },
   2: {
     name: 'Red Giant', c1: '#ffb02e', c2: '#ff4b2b', c3: '#fff1c2', letter: '#ffd36b',
     palette: { primary: '#ffb02e', secondary: '#ff4b2b', accent: '#ffd36b', ambient: '#2a0a04' },
+    ramps: ['#ffb02e', '#ff5a2a'],
   },
   3: {
     name: 'Starship Hull', c1: '#3de8ff', c2: '#7cff6b', c3: '#ffb000', letter: '#ffb000',
     palette: { primary: '#3de8ff', secondary: '#6a7c94', accent: '#ffb000', ambient: '#10161f' },
+    ramps: ['#3de8ff', '#7cff6b'],
   },
 };
 export let hyperStyle: HyperStyle = 1;
@@ -185,9 +190,9 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
   // ---- the deck of a starship: metal hull plates, glowing conduits, portholes ----
     {
       const base = g.createLinearGradient(0, 0, W, H);
-      base.addColorStop(0, '#3a4656');
-      base.addColorStop(0.5, '#28323f');
-      base.addColorStop(1, '#161c25');
+      base.addColorStop(0, '#76849a');
+      base.addColorStop(0.5, '#5a6679');
+      base.addColorStop(1, '#3a4453');
       g.fillStyle = base;
       g.fillRect(0, 0, W, H);
       // brushed metal grain
@@ -203,11 +208,11 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
         for (let j = 0; j < rows.length - 1; j++) {
           const x0 = cols[i] + (j % 2 ? 4.5 : 0), x1 = cols[i + 1] + (j % 2 ? 4.5 : 0);
           const y0 = rows[j], y1 = rows[j + 1];
-          const shade = R() * 0.08;
+          const shade = R() * 0.12;
           g.fillStyle = `rgba(0,0,0,${shade})`;
           g.fillRect(X(x0), Y(y1), (x1 - x0) * S, (y1 - y0) * S);
           g.lineWidth = S * 0.12;
-          g.strokeStyle = 'rgba(210,225,245,0.22)';
+          g.strokeStyle = 'rgba(235,242,255,0.45)';
           g.beginPath(); g.moveTo(X(x0), Y(y0)); g.lineTo(X(x0), Y(y1)); g.lineTo(X(x1), Y(y1)); g.stroke();
           g.strokeStyle = 'rgba(0,0,0,0.5)';
           g.beginPath(); g.moveTo(X(x1), Y(y1)); g.lineTo(X(x1), Y(y0)); g.lineTo(X(x0), Y(y0)); g.stroke();
@@ -296,12 +301,14 @@ export function drawHyperPlayfield(theme: Theme, res: number): HTMLCanvasElement
   
     g.globalCompositeOperation = 'lighter';
     // nebula clouds: big soft blooms of violet, magenta and teal
-    cloud(8, 98, 26, VIOLET, 0.45);
-    cloud(44, 100, 22, PINK, 0.32);
-    cloud(46, 70, 20, TEAL, 0.28);
-    cloud(6, 64, 18, PINK, 0.22);
-    cloud(26, 84, 16, VIOLET, 0.3);
-    cloud(VX, VY, 22, CYAN, 0.35);
+    cloud(8, 98, 26, VIOLET, 0.6);
+    cloud(44, 100, 22, PINK, 0.45);
+    cloud(46, 70, 20, TEAL, 0.4);
+    cloud(6, 64, 18, PINK, 0.35);
+    cloud(26, 84, 16, VIOLET, 0.4);
+    cloud(VX, VY, 24, CYAN, 0.45);
+    cloud(10, 36, 20, VIOLET, 0.35);
+    cloud(44, 38, 18, PINK, 0.3);
     for (let i = 0; i < 26; i++) {
       cloud(R() * 54, 30 + R() * 84, 4 + R() * 9, [VIOLET, PINK, TEAL, CYAN][i % 4], 0.06 + R() * 0.1);
     }

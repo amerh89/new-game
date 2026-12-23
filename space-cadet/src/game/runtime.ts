@@ -99,6 +99,8 @@ export class GameRuntime {
     if (hs === 1 || hs === 2 || hs === 3) {
       setHyperStyle(hs);
       TABLES.hyperdrive.palette = { ...HYPER_STYLES[hs].palette };
+      TABLES.hyperdrive.ramps.rampL.color = HYPER_STYLES[hs].ramps[0];
+      TABLES.hyperdrive.ramps.rampR.color = HYPER_STYLES[hs].ramps[1];
     }
     selectTable(s.table as TableId);
     this.touch = isTouchDevice();
