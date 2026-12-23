@@ -1,0 +1,42 @@
+name: Stunt Master CI
+
+on:
+  push:
+    paths: ['stunt-master-pwa/**']
+  pull_request:
+    paths: ['stunt-master-pwa/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stunt-master-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: stunt-master-pwa
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: stunt-master-pwa/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Check the static bundle
+        run: |
+          for f in index.html _redirects _headers manifest.webmanifest sw.js \
+            icons/icon-192.png icons/icon-512.png icons/apple-touch-icon.png; do
+            test -s "dist/$f" || { echo "missing dist/$f"; exit 1; }
+          done
+          test ! -e railway.json && test ! -e railway.toml
+          node -e "if (require('./package.json').scripts.start) { console.error('start script not allowed'); process.exit(1) }"
