@@ -482,7 +482,7 @@ const CLOCKWORK: TableSpec = {
     frenzySub: 'BUMPERS 5X · SHOOT THE ALCHEMIST FOR THE POT',
     voiceFrenzy: 'Steam overdrive! Light up the gears.',
   },
-  palette: { primary: '#ffb347', secondary: '#e8743b', accent: '#7fd8ff', ambient: '#0b1a2c' },
+  palette: { primary: '#ffb347', secondary: '#e8743b', accent: '#ffcf6b', ambient: '#0b1a2c' },
   ramps: {
     rampL: { name: 'CROSSOVER', color: '#e8743b' },
     rampR: { name: 'FLYOVER', color: '#ffcf6b', tube: [0, 0] },

@@ -99,9 +99,9 @@ export function drawClockPlayfield(theme: Theme, res: number): HTMLCanvasElement
 
   // deep blueprint blue, a touch lighter in the middle
   const base = g.createLinearGradient(0, 0, 0, H);
-  base.addColorStop(0, '#1f4670');
-  base.addColorStop(0.5, '#265082');
-  base.addColorStop(1, '#173658');
+  base.addColorStop(0, '#2a5a8c');
+  base.addColorStop(0.5, '#2f6398');
+  base.addColorStop(1, '#214a74');
   g.fillStyle = base;
   g.fillRect(0, 0, W, H);
   {
@@ -149,6 +149,33 @@ export function drawClockPlayfield(theme: Theme, res: number): HTMLCanvasElement
   };
   woodStrip(PF.x0, 1.2);
   woodStrip(48.6, 49.5);
+
+  // brass plates behind the Steam Valve (top left) and the Time Portal (top right), as in the drawing
+  const plate = (pts: Pt[]) => {
+    g.save();
+    g.beginPath();
+    pts.forEach(([x, y], i) => (i ? g.lineTo(X(x), Y(y)) : g.moveTo(X(x), Y(y))));
+    g.closePath();
+    const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+    const pg = g.createLinearGradient(X(Math.min(...xs)), Y(Math.max(...ys)), X(Math.max(...xs)), Y(Math.min(...ys)));
+    pg.addColorStop(0, '#f0c370');
+    pg.addColorStop(0.45, '#c8913f');
+    pg.addColorStop(1, '#7a4c1c');
+    g.fillStyle = pg;
+    g.globalAlpha = 0.85;
+    g.fill();
+    g.globalAlpha = 1;
+    g.strokeStyle = '#5a3510';
+    g.lineWidth = 0.25 * S;
+    g.stroke();
+    g.restore();
+    for (const [x, y] of pts) {
+      g.fillStyle = '#ffe2a8';
+      g.beginPath(); g.arc(X(x + (x < 27 ? 0.6 : -0.6)), Y(y + (y < 95 ? 0.6 : -0.6)), 0.22 * S, 0, Math.PI * 2); g.fill();
+    }
+  };
+  plate([[5.6, 84.6], [11.6, 84.0], [12.4, 90.5], [10.4, 95.6], [6.2, 96.2]]);
+  plate([[36.2, 88.2], [44.6, 88.6], [45.4, 95.8], [41.2, 98.8], [36.0, 96.4]]);
 
   // gears tucked into the corners and along the edges
   const gearAt = (x: number, y: number, r: number, teeth: number, rot: number, col: string, a = 0.85) =>

@@ -474,9 +474,13 @@ export class TableView {
   }
 
   private buildWalls() {
-    const chrome = this.std({ color: 0xd9dde3, metalness: 1, roughness: 0.14 });
+    const clock = currentTable.id === 'clockwork';
+    // the clockwork table's rails are brass and its side boards dark varnished wood
+    const chrome = clock
+      ? this.std({ color: 0xd8a84e, metalness: 1, roughness: 0.22 })
+      : this.std({ color: 0xd9dde3, metalness: 1, roughness: 0.14 });
     // outer side boards: black satin-painted wood, like the inside walls of a real cabinet
-    const outer = this.phys({ color: 0x151210, metalness: 0, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25 });
+    const outer = this.phys({ color: clock ? 0x4a2a14 : 0x151210, metalness: 0, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25 });
     // classic white rubber
     const rubber = this.std({ color: 0xeeeae2, metalness: 0, roughness: 0.62 });
     const groups: Record<string, THREE.BufferGeometry[]> = { chrome: [], outer: [], rubber: [] };
