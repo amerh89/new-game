@@ -6,7 +6,7 @@ import {
   type Profile, type Mode, type GameSummary, type Quality, type CameraMode,
 } from './profile';
 import { AudioEngine } from '../audio/audio';
-import { selectTable } from '../table/layout';
+import { selectTable, BLACK_HOLE } from '../table/layout';
 import { isTableId, type TableId } from '../table/tables';
 import { Input } from '../input/input';
 import type { TableView } from '../render/view';
@@ -176,6 +176,19 @@ export class GameRuntime {
     if (cam === 'classic' || cam === 'modern') this.setSetting('camera', cam);
     const play = qs.get('play');
     if (play === 'classic' || play === 'campaign' || play === 'endless' || play === 'daily') this.startGame(play);
+    // ?shot=mouth: for checking the art, drop the ball into the mouth scoop a few seconds in
+    if (play && qs.get('shot') === 'mouth') {
+      window.setTimeout(() => {
+        const g = this.game;
+        const b = g?.world.balls.find((x) => x.active && !x.captured);
+        if (!g || !b) return;
+        g.world.placeBall(b, BLACK_HOLE.x, BLACK_HOLE.y - 3);
+        b.sensorsInside.delete('blackHole');
+        b.vx = 0;
+        b.vy = 40;
+        b.layer = 0;
+      }, 3000);
+    }
     this.commit({ ready: true });
   }
 
