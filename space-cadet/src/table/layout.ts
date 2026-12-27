@@ -359,7 +359,7 @@ function construct(spec: TableSpec) {
     {
       id: 'rampR', layer: 2, name: spec.ramps.rampR.name, color: spec.ramps.rampR.color, width: 4.3,
       pts: (spec.rampRoutes ? smoothRamp(spec.rampRoutes.rampR) : RAMP_R_SMOOTH).map((p) => ({ ...p })),
-      tube: spec.wireRamps ? undefined : [spec.ramps.rampR.tube[0] * 5, Math.min(RAMP_R_SMOOTH.length - 1, spec.ramps.rampR.tube[1] * 5)],
+      tube: (spec.wireRamps === true || (Array.isArray(spec.wireRamps) && spec.wireRamps.includes('rampR'))) ? undefined : [spec.ramps.rampR.tube[0] * 5, Math.min(RAMP_R_SMOOTH.length - 1, spec.ramps.rampR.tube[1] * 5)],
     },
   ];
   RING_AT = spec.ringAt ? { ...spec.ringAt } : { x: BLACK_HOLE.x, y: BLACK_HOLE.y, r: BLACK_HOLE.ringR };

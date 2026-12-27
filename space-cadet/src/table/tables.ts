@@ -6,7 +6,7 @@
  * mission wording and artwork.
  */
 
-export type TableId = 'galactic' | 'abyss' | 'neon' | 'clockwork';
+export type TableId = 'galactic' | 'abyss' | 'neon' | 'clockwork' | 'ember';
 
 export interface TableText {
   /** big title on the menus and HUD */
@@ -96,8 +96,10 @@ export interface TableSpec {
   rampRoutes?: { rampL: { x: number; y: number; h: number }[]; rampR: { x: number; y: number; h: number }[] };
   /** a ramp that drops its ball straight into the portal or the scoop at its end, instead of onto an inlane */
   rampFeeds?: { rampL?: 'portal' | 'scoop'; rampR?: 'portal' | 'scoop' };
-  /** draw the ramps as open wire rails instead of solid ramps */
-  wireRamps?: boolean;
+  /** draw the ramps as open wire rails instead of solid ramps (true = both, or name the ones that are) */
+  wireRamps?: boolean | ('rampL' | 'rampR')[];
+  /** draw these ramps as solid stone (floor, walls and pillars) instead of clear plastic */
+  stoneRamps?: ('rampL' | 'rampR')[];
   /**
    * A second hole that locks balls for multiball and gives the super jackpot.
    * The main hole then starts missions and gives its awards, but no longer locks.
@@ -633,9 +635,198 @@ const CLOCKWORK: TableSpec = {
   },
 };
 
-export const TABLES: Record<TableId, TableSpec> = { galactic: GALACTIC, abyss: ABYSS, neon: NEON, clockwork: CLOCKWORK };
-export const TABLE_IDS: TableId[] = ['galactic', 'abyss', 'neon', 'clockwork'];
+/**
+ * EMBER THRONE: THE DRAGON'S HOARD. Drawn from the painted layout Amer picked on
+ * Dec 27: a red dragon coiled on a mountain of gold in the middle, its open mouth
+ * a scoop; a stone ramp shaped like its tail; a gold wire ramp up to a castle
+ * tower that locks balls; dragon-egg bumpers in a nest at the top left; a wall of
+ * F-I-R-E shields on the right; three A-S-H lanes across the top.
+ */
+const EMBER: TableSpec = {
+  id: 'ember',
+  text: {
+    title: 'EMBER THRONE',
+    subtitle: "THE DRAGON'S HOARD",
+    blurb: 'Feed the dragon, storm the castle tower, claim the gold.',
+    hole: "DRAGON'S MOUTH",
+    rampL: 'DRAGON TAIL',
+    rampR: 'TOWER RAIL',
+    dropBank: 'F-I-R-E SHIELDS',
+    standupBank: 'G-O-L-D',
+    satellite: 'THE DRAGON',
+    orbit: 'SKY ORBIT',
+    orbitSub: 'OUTER LOOP',
+    lanes: 'A-S-H LANES',
+    bumpers: 'DRAGON EGGS',
+    endless: 'ENDLESS FLAME',
+    allDone: 'THE HOARD IS YOURS · LEGEND QUESTS UNLOCKED',
+    gravity: 'THE DRAGON STIRS',
+    voiceWelcome: 'Welcome, squire. The dragon is waiting.',
+    voiceEndless: 'Endless flame. Hold the throne as long as you can.',
+    voiceGravity: 'Warning. The dragon stirs.',
+    voiceMissionDone: 'Quest complete. Well fought, knight.',
+    voiceGameOverTop: 'Game over, Dragon Lord. The throne is yours.',
+    frenzy: 'DRAGONFIRE',
+    frenzySub: 'EGGS 5X · FEED THE DRAGON FOR THE POT',
+    voiceFrenzy: 'Dragonfire! Smash those eggs.',
+  },
+  palette: { primary: '#ff7a2e', secondary: '#ff3b1f', accent: '#ffcf5a', ambient: '#1c0905' },
+  ramps: {
+    rampL: { name: 'DRAGON TAIL', color: '#ff8a3a' },
+    rampR: { name: 'TOWER RAIL', color: '#ffd35a', tube: [0, 0] },
+  },
+  bumpers: [
+    // three dragon eggs in a nest at the top left, spaced so a ball always rolls out
+    { id: 'bumper0', x: 11.8, y: 86.4, r: 2.2 },
+    { id: 'bumper1', x: 19.4, y: 87.8, r: 2.2 },
+    { id: 'bumper2', x: 15.4, y: 79.8, r: 2.2 },
+  ],
+  // the dragon's open mouth, right under its head: starts quests (missions)
+  hole: { x: 26.5, y: 52.6, r: 1.75, ringR: 6, ejectDeg: -100 },
+  missionTarget: { dx: 6.2, dy: 0 },
+  standupYs: [57.7, 57.7, 64.3, 64.3],
+  satelliteY: 61,
+  // the dragon coiled on its gold: every hit counts
+  bashToy: { x: 26.5, y: 61, r: 3.8 },
+  // four G-O-L-D targets on the hoard's corners, read G-O (top) and L-D (bottom)
+  standupsAt: [
+    { x: 23.18, y: 64.32, face: (3 * Math.PI) / 4 },
+    { x: 29.82, y: 64.32, face: Math.PI / 4 },
+    { x: 23.18, y: 57.68, face: (5 * Math.PI) / 4 },
+    { x: 29.82, y: 57.68, face: (7 * Math.PI) / 4 },
+  ],
+  missionTargetsAt: [
+    { x: 21.80, y: 61, face: Math.PI },
+    { x: 31.20, y: 61, face: 0 },
+  ],
+  ringAt: { x: 26.5, y: 61, r: 7.3 },
+  portal: { x: 40.8, y: 92.0, r: 1.75, ejectDeg: -115, name: 'CASTLE TOWER' },
+  lanes: { x: [23.4, 28.4, 33.4], letters: 'ASH' },
+  spinnerY: 66,
+  dropA: [47.25, 46.8],
+  dropB: [46.65, 56.6],
+  dropCount: 4,
+  // F-I-R-E reads down the bank, so the lowest shield carries the E
+  bankLetters: { standups: 'GOLD', drops: 'ERIF' },
+  wireRamps: ['rampR'],
+  stoneRamps: ['rampL'],
+  pocketFlare: 0.4,
+  pocketRoof: true,
+  caps: [
+    // a peaked crown on top of the dragon
+    [[24.0, 65.3], [26.5, 67.4], [29.0, 65.3]],
+    // a roof over the shield wall, so a ball coming down the right side rolls off it
+    [[49.2, 60.6], [44.4, 58.6]],
+  ],
+  rampFeeds: { rampR: 'portal' },
+  rampRoutes: {
+    // Dragon Tail: up from the left of the dragon, a curl at the top, then down the left side to the left inlane
+    rampL: [
+      { x: 15.15, y: 60.5, h: 0 },
+      { x: 15.4, y: 65.2, h: 1.6 },
+      { x: 16.6, y: 69.4, h: 3.0 },
+      { x: 16.8, y: 73.4, h: 4.2 },
+      { x: 14.8, y: 76.0, h: 5.0 },
+      { x: 11.2, y: 76.6, h: 5.5 },
+      { x: 8.3, y: 74.0, h: 5.6 },
+      { x: 6.9, y: 69.0, h: 5.4 },
+      { x: 6.5, y: 62, h: 4.9 },
+      { x: 6.5, y: 54, h: 4.1 },
+      { x: 6.6, y: 46, h: 3.2 },
+      { x: 6.7, y: 40, h: 2.6 },
+      { x: 6.55, y: 34.5, h: 2.0 },
+    ],
+    // Tower Rail: from the right of the dragon, straight up the right side to the castle tower
+    rampR: [
+      { x: 38.4, y: 50, h: 0 },
+      { x: 38.9, y: 55.5, h: 1.8 },
+      { x: 39.7, y: 61.5, h: 3.4 },
+      { x: 40.6, y: 67.5, h: 4.8 },
+      { x: 41.3, y: 73.5, h: 5.8 },
+      { x: 41.7, y: 79.5, h: 6.4 },
+      { x: 41.7, y: 84.5, h: 6.2 },
+      { x: 41.3, y: 88.4, h: 5.4 },
+      { x: 41.0, y: 90.6, h: 4.6 },
+    ],
+  },
+  insertAt: {
+    arrowRampL: [15.2, 53.4, -0.02],
+    arrowRampR: [38.3, 43.4, 0],
+    extraBall: [19.4, 51.2],
+    jackpot: [33.6, 51.2],
+    lock0: [44.4, 90.2],
+    lock1: [44.2, 87.0],
+    mult0: [22.2, 89.6],
+    mult1: [25.6, 89.6],
+    mult2: [29.0, 89.6],
+    mult3: [32.4, 89.6],
+  },
+  belt: { from: [45.0, 63.0], to: [45.6, 77.0], arrow: [44.8, 61.0, -0.05] },
+  colors: {
+    ranks: ['#ffcf5a', '#ff8a2e', '#ff3b2f'],
+    mission: '#ff8a2e',
+    orbit: '#ffd27a',
+    lock: '#ffd27a',
+    gold: '#ffcf3a',
+    jackpot: '#ff5a2e',
+    belt: '#ff9a3d',
+    lane: '#ffd27a',
+    danger: '#ff3b2f',
+    drop: '#ffe2a8',
+    standup: '#ffcf3a',
+    satellite: '#ff7a2e',
+    ringA: '#ff8a2e',
+    ringB: '#ffcf5a',
+    holeGlow: '#ff6a1a',
+  },
+  ranks: [
+    'Squire', 'Page', 'Footman', 'Archer', 'Knight',
+    'Captain', 'Champion', 'Dragon Rider', 'Dragon Lord',
+  ],
+  missions: {
+    launch: {
+      name: 'Hatchling', brief: 'Hit the dragon eggs 6 times.',
+      voice: 'Hatchling. Wake those eggs.', labels: ['Egg hits'],
+    },
+    targets: {
+      name: 'Gold Rush', brief: 'Hit any 3 targets.',
+      voice: 'Gold rush. Hit three targets.', labels: ['Targets'],
+    },
+    asteroids: {
+      name: 'Raise Shields', brief: 'Knock down 3 F-I-R-E shields.',
+      voice: 'Raise shields. Knock down the fire shields.', labels: ['F-I-R-E shields'],
+    },
+    satellite: {
+      name: 'Sky Orbit', brief: 'Make an orbit or 12 spinner spins, then strike the dragon.',
+      voice: 'Sky orbit. Loop the orbit, then strike the dragon.', labels: ['Spins', 'The dragon'],
+    },
+    aliens: {
+      name: 'Egg Storm', brief: 'Hit the dragon eggs 15 times.',
+      voice: 'Egg storm. Smash those eggs.', labels: ['Egg hits'],
+    },
+    hyperspace: {
+      name: 'Ramp Charge', brief: 'Make 2 ramp shots.',
+      voice: 'Ramp charge. Make two ramp shots.', labels: ['Ramp shots'],
+    },
+    blackhole: {
+      name: 'Feed the Dragon', brief: "Shoot the dragon's mouth twice.",
+      voice: "Feed the dragon. Shoot its mouth twice.", labels: ["Dragon's mouth"],
+    },
+    warfare: {
+      name: 'Siege of the Tower', brief: 'Two-ball fight: 3 ramps and 15 egg hits.',
+      voice: 'Siege of the tower. Two balls, full attack.', labels: ['Ramp shots', 'Egg hits'],
+    },
+    final: {
+      name: 'The Ember Throne', brief: "Three-ball finale: both ramps, F-I-R-E and the dragon's mouth.",
+      voice: 'Claim the ember throne. This is the big one.', labels: ['Dragon Tail', 'Tower Rail', 'F-I-R-E', "Dragon's Mouth"],
+    },
+  },
+};
+
+export const TABLES: Record<TableId, TableSpec> = { galactic: GALACTIC, abyss: ABYSS, neon: NEON, clockwork: CLOCKWORK, ember: EMBER };
+/** the tables in the picker; Clockwork stays in the code but is not offered */
+export const TABLE_IDS: TableId[] = ['galactic', 'abyss', 'neon', 'ember'];
 
 export function isTableId(v: unknown): v is TableId {
-  return v === 'galactic' || v === 'abyss' || v === 'neon' || v === 'clockwork';
+  return v === 'galactic' || v === 'abyss' || v === 'neon' || v === 'clockwork' || v === 'ember';
 }

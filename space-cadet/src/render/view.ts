@@ -20,6 +20,8 @@ import {
 } from './textures';
 import { drawNeonChase, drawLedDot, drawStreetPulse, drawSoftGlow, drawSpill } from './neon-art';
 import { drawClockFace, drawGearCap } from './clock-art';
+import { loadEmberArt, emberArtReady, drawShieldFace } from './ember-art';
+import { buildDragon, buildTower, eggGeometry, emberTexture, type DragonHandles, type TowerHandles } from './ember-parts';
 import { Particles, Rings, Popups } from './particles';
 import { loadRoomHDR, loadCabinetWood } from './assets';
 
@@ -172,6 +174,9 @@ export class TableView {
   private captiveMesh: THREE.Mesh | null = null;
   private crystalMat: THREE.MeshBasicMaterial | null = null;
   private scoopRim: THREE.MeshBasicMaterial | null = null;
+  /** ember parts: the dragon on its gold and the castle tower */
+  private dragon: DragonHandles | null = null;
+  private tower: TowerHandles | null = null;
   private spinner!: THREE.Object3D;
   private gate!: THREE.Object3D;
   private orbitGate!: THREE.Object3D;
@@ -430,11 +435,13 @@ export class TableView {
       envMapIntensity: 0.35,
       // the artwork glows a little by itself, like a playfield lit from all around,
       // so the dark themes don't sink into black away from the lights
-      emissive: new THREE.Color(0xffffff), emissiveMap: map, emissiveIntensity: currentTable.id === 'neon' ? NEON_PLAYFIELD_GLOW : currentTable.id === 'clockwork' ? PLAYFIELD_GLOW * 1.45 : PLAYFIELD_GLOW,
+      emissive: new THREE.Color(0xffffff), emissiveMap: map, emissiveIntensity: currentTable.id === 'neon' ? NEON_PLAYFIELD_GLOW : currentTable.id === 'clockwork' ? PLAYFIELD_GLOW * 1.45 : currentTable.id === 'ember' ? PLAYFIELD_GLOW * 1.3 : PLAYFIELD_GLOW,
     });
     const pf = new THREE.Mesh(geo, this.playfieldMat);
     pf.receiveShadow = true;
     this.table.add(pf);
+    // the ember table's painted rock and gold arrive in the background; repaint when they do
+    if (currentTable.id === 'ember' && !emberArtReady()) loadEmberArt().then(() => this.refreshEmberArt());
     // the playfield glass: invisible except for soft reflected light streaks
     const sheen = new THREE.Mesh(
       new THREE.PlaneGeometry(PF_W + 2, PF_H + 6),
@@ -449,6 +456,23 @@ export class TableView {
     under.rotation.x = -Math.PI / 2;
     under.position.set((PF.x0 + PF.x1) / 2 - CX, -3.2, CY - (PF.y0 + PF.y1) / 2);
     this.table.add(under);
+  }
+
+  /** repaint the playfield and backglass once the ember table's pictures have loaded */
+  private refreshEmberArt() {
+    if (this.disposed || currentTable.id !== 'ember' || !this.playfieldMat) return;
+    const old = this.playfieldMat.map;
+    const map = canvasTexture(drawPlayfield(this.theme, this.preset.texRes), true, this.renderer.capabilities.getMaxAnisotropy());
+    this.playfieldMat.map = map;
+    this.playfieldMat.emissiveMap = map;
+    this.playfieldMat.needsUpdate = true;
+    old?.dispose();
+    if (this.backglassMat) {
+      const oldG = this.backglassMat.map;
+      this.backglassMat.map = canvasTexture(drawBackglass(this.theme), true, 4);
+      this.backglassMat.needsUpdate = true;
+      oldG?.dispose();
+    }
   }
 
   private wallGeometry(wd: WallDef, extraR = 0, h0 = 0, h1 = wd.height) {
@@ -475,12 +499,16 @@ export class TableView {
 
   private buildWalls() {
     const clock = currentTable.id === 'clockwork';
-    // the clockwork table's rails are brass and its side boards dark varnished wood
+    const ember = currentTable.id === 'ember';
+    // the clockwork table's rails are brass and its side boards dark varnished wood;
+    // the ember table's rails are old gold and its boards dark red-brown wood
     const chrome = clock
       ? this.std({ color: 0xd8a84e, metalness: 1, roughness: 0.22 })
-      : this.std({ color: 0xd9dde3, metalness: 1, roughness: 0.14 });
+      : ember
+        ? this.std({ color: 0xc8923a, metalness: 1, roughness: 0.26 })
+        : this.std({ color: 0xd9dde3, metalness: 1, roughness: 0.14 });
     // outer side boards: black satin-painted wood, like the inside walls of a real cabinet
-    const outer = this.phys({ color: clock ? 0x4a2a14 : 0x151210, metalness: 0, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25 });
+    const outer = this.phys({ color: clock ? 0x4a2a14 : ember ? 0x3a160a : 0x151210, metalness: 0, roughness: 0.42, clearcoat: 0.5, clearcoatRoughness: 0.25 });
     // classic white rubber
     const rubber = this.std({ color: 0xeeeae2, metalness: 0, roughness: 0.62 });
     const groups: Record<string, THREE.BufferGeometry[]> = { chrome: [], outer: [], rubber: [] };
@@ -827,7 +855,7 @@ export class TableView {
     const rodGeo = new THREE.CylinderGeometry(0.1, 0.1, 1.4, 8);
     const screwGeo = new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
     BUMPERS.forEach((b, i) => {
-      const color = currentTable.id === 'clockwork' ? '#ffb347' : [this.theme.primary, this.theme.accent, this.theme.secondary, '#ff9a2e', '#ff9a2e'][i];
+      const color = currentTable.id === 'clockwork' ? '#ffb347' : currentTable.id === 'ember' ? '#ff6a1a' : [this.theme.primary, this.theme.accent, this.theme.secondary, '#ff9a2e', '#ff9a2e'][i];
       const group = new THREE.Group();
       tp(b.x, b.y, 0, group.position);
       if (b.r < 2.5) group.scale.setScalar(b.r / 2.6);
@@ -872,6 +900,32 @@ export class TableView {
         // a brass gear around the foot of each bumper
         group.add(this.gearMesh(3.55, 3.05, 14, 0.45, this.std({ color: 0xc99a3e, metalness: 1, roughness: 0.3 }), 0.95));
       }
+      if (currentTable.id === 'ember') {
+        // a dragon egg standing in a nest of black rock: the egg is the part that flashes
+        body.visible = false;
+        lamp.visible = false;
+        ring.visible = false;
+        skirt.material = this.std({ color: 0x1a0c08, roughness: 0.9, map: emberTexture('basalt', [2, 0.4]) });
+        cap.geometry = eggGeometry(2.25, 3.9);
+        const eggTex = emberTexture('egg', [1.5, 1.2]);
+        capMat.map = eggTex;
+        capMat.emissiveMap = eggTex;
+        capMat.emissive = new THREE.Color(0xff7a2a);
+        capMat.color = new THREE.Color(0xffffff);
+        capMat.roughness = 0.35;
+        capMat.clearcoat = 0.6;
+        capMat.needsUpdate = true;
+        cap.children.forEach((ch) => (ch.visible = false));
+        cap.position.y = 2.05;
+        cap.geometry.translate(0, -1.75, 0);
+        const nest = new THREE.Mesh(
+          new THREE.TorusGeometry(2.75, 0.55, 10, 28).rotateX(Math.PI / 2),
+          this.std({ color: 0x2a1610, roughness: 0.95, map: emberTexture('basalt', [4, 1]), emissive: new THREE.Color(0x3a0c00), emissiveIntensity: 0.6 }),
+        );
+        nest.position.y = 0.35;
+        nest.castShadow = true;
+        group.add(nest);
+      }
       if (currentTable.id === 'neon') {
         // a neon tube around the foot of each bumper, and a brighter lit body
         bodyMat.emissiveIntensity = 1.1;
@@ -895,7 +949,9 @@ export class TableView {
   }
 
   private buildSlings() {
-    const white = this.phys({ color: 0xf1efea, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.2 });
+    const ember = currentTable.id === 'ember';
+    const white = this.phys({ color: ember ? 0x4a1a0c : 0xf1efea, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.2 });
+    const plastic = ember ? '#ff3b1f' : this.theme.accent;
     const rubber = this.std({ color: 0xeeeae2, roughness: 0.62 });
     SLINGS.forEach((s, i) => {
       const { a, b, c } = s;
@@ -906,8 +962,8 @@ export class TableView {
       this.table.add(body);
       // translucent coloured plastic cover, lit from below when the sling fires
       const mat = this.phys({
-        color: this.theme.accent, transparent: true, opacity: 0.78, roughness: 0.08, clearcoat: 1,
-        emissive: new THREE.Color(this.theme.accent), emissiveIntensity: 0.15,
+        color: plastic, transparent: true, opacity: 0.78, roughness: 0.08, clearcoat: 1,
+        emissive: new THREE.Color(plastic), emissiveIntensity: 0.15,
       });
       const top = new THREE.Mesh(this.extrude([inset(a, 0.05), inset(b, 0.05), inset(c, 0.05)], 0.18, 0.05), mat);
       top.position.y = 2.05;
@@ -1020,7 +1076,16 @@ export class TableView {
     DROPS.forEach((d, i) => {
       const letter = currentTable.bankLetters?.drops[i];
       const face = this.phys({ color: currentTable.colors.drop, emissive: new THREE.Color(currentTable.colors.drop), emissiveIntensity: 0.3, roughness: 0.3, clearcoat: 0.8 });
-      if (letter) {
+      if (letter && currentTable.id === 'ember') {
+        // a red heraldic shield with a gold letter (F-I-R-E)
+        const tex = canvasTexture(drawShieldFace(letter), true, 4);
+        this.disposables.push(tex);
+        face.map = tex;
+        face.emissiveMap = tex;
+        face.color = new THREE.Color(0xffffff);
+        face.emissive = new THREE.Color(0xffffff);
+        face.emissiveIntensity = 0.35;
+      } else if (letter) {
         // a big letter printed on the target face (T-I-M-E on Clockwork)
         const c = document.createElement('canvas');
         c.width = 128;
@@ -1139,8 +1204,10 @@ export class TableView {
    * them together. Everything under it stays in view.
    */
   private buildWireRamp(pts: { x: number; y: number; h: number }[], half: number, color: THREE.Color) {
-    const copper = this.std({ color: 0xc8743c, metalness: 1, roughness: 0.28, envMapIntensity: 1.1 });
-    const brass = this.std({ color: 0xd9a84e, metalness: 1, roughness: 0.25, envMapIntensity: 1.1 });
+    const ember = currentTable.id === 'ember';
+    // copper and brass on Clockwork; bright and old gold on the ember table's tower rail
+    const copper = this.std({ color: ember ? 0xe0ac48 : 0xc8743c, metalness: 1, roughness: ember ? 0.22 : 0.28, envMapIntensity: 1.1 });
+    const brass = this.std({ color: ember ? 0xffd77a : 0xd9a84e, metalness: 1, roughness: 0.22, envMapIntensity: 1.1 });
     const n = pts.length;
     const tube = (off: number, dh: number, r: number, mat: THREE.Material) => {
       const side = offsetPath(pts, off);
@@ -1213,8 +1280,18 @@ export class TableView {
         color: color.clone().multiplyScalar(0.12), transparent: true, opacity: 0.3, roughness: 0.04, metalness: 0.0,
         side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 1.4,
       });
-      const wire = !!currentTable.wireRamps;
-      if (!wire) {
+      const wr = currentTable.wireRamps;
+      const wire = wr === true || (Array.isArray(wr) && wr.includes(r.id));
+      const stone = !!currentTable.stoneRamps?.includes(r.id);
+      // a stone ramp: an opaque paved floor and thick stone walls (the ember table's dragon tail)
+      const stoneMat = stone
+        ? this.std({ map: emberTexture('stone', [1, 1]), color: 0xc8b8a4, roughness: 0.85, side: THREE.DoubleSide })
+        : null;
+      if (stone && stoneMat) {
+        const floor = new THREE.Mesh(floorGeo, stoneMat);
+        floor.castShadow = floor.receiveShadow = true;
+        this.table.add(floor);
+      } else if (!wire) {
         const floor = new THREE.Mesh(floorGeo, acrylic);
         floor.renderOrder = 2;
         this.table.add(floor);
@@ -1240,8 +1317,19 @@ export class TableView {
         return g;
       };
       for (const side of wire ? [] : [L, R]) {
-        const wall = new THREE.Mesh(wallRibbon(side, 0, 1.9), acrylic);
-        wall.renderOrder = 2;
+        const wall = new THREE.Mesh(wallRibbon(side, stone ? -0.9 : 0, 1.9), stone ? this.std({ color: 0x5a4a3e, roughness: 0.9, side: THREE.DoubleSide, map: emberTexture('castle', [6, 0.5]) }) : acrylic);
+        if (stone) {
+          // wall uvs run along the ramp so the stone blocks follow it
+          const uvs: number[] = [];
+          let su = 0;
+          for (let i = 0; i < n; i++) {
+            if (i) su += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+            uvs.push(su / 8, 0, su / 8, 1);
+          }
+          wall.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+          wall.geometry.computeVertexNormals();
+          wall.castShadow = true;
+        } else wall.renderOrder = 2;
         this.table.add(wall);
         // chrome rail on top
         const curve = new THREE.CatmullRomCurve3(side.map(([x, y], i) => tp(x, y, pts[i].h + 1.95)));
@@ -1261,7 +1349,7 @@ export class TableView {
           this.table.add(glow);
           this.neonRails.push({ mat: railMat, halo, id: r.id as 'rampL' | 'rampR', color: color.clone() });
         } else {
-          const rail = new THREE.Mesh(new THREE.TubeGeometry(curve, n * 3, 0.16, 8, false), chrome);
+          const rail = new THREE.Mesh(new THREE.TubeGeometry(curve, n * 3, stone ? 0.2 : 0.16, 8, false), stone ? this.std({ color: 0xd9a84e, metalness: 1, roughness: 0.25 }) : chrome);
           rail.castShadow = true;
           this.table.add(rail);
         }
@@ -1319,16 +1407,17 @@ export class TableView {
         this.rampLanes.push({ id: r.id as 'rampL' | 'rampR', mat: lmat, tex: ltex });
       }
       // support posts
-      const postMat = currentTable.id === 'neon'
+      const stonePost = stone ? this.std({ color: 0x6a5a4c, roughness: 0.9, map: emberTexture('castle', [1, 2]) }) : null;
+      const postMat = stonePost ?? (currentTable.id === 'neon'
         ? this.std({ color: 0x1a1430, metalness: 0.6, roughness: 0.4, emissive: color.clone(), emissiveIntensity: 0.25 })
-        : this.std({ color: 0x5c626b, metalness: 0.9, roughness: 0.45 });
+        : this.std({ color: 0x5c626b, metalness: 0.9, roughness: 0.45 }));
       for (let i = 8; i < n - 2; i += 16) {
         if (pts[i].h < 2.5) continue;
         for (const side of [L, R]) {
           // never stand a post inside a bumper or the saucer
           if (BUMPERS.some((b) => Math.hypot(side[i][0] - b.x, side[i][1] - b.y) < b.r + 0.6)) continue;
           if (Math.hypot(side[i][0] - BLACK_HOLE.x, side[i][1] - BLACK_HOLE.y) < BLACK_HOLE.r + 1) continue;
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, pts[i].h, 8), postMat);
+          const post = new THREE.Mesh(stone ? new THREE.BoxGeometry(0.5, pts[i].h, 0.5) : new THREE.CylinderGeometry(0.12, 0.12, pts[i].h, 8), postMat);
           tp(side[i][0], side[i][1], pts[i].h / 2, post.position);
           post.castShadow = true;
           this.table.add(post);
@@ -1408,7 +1497,7 @@ export class TableView {
     this.table.add(lip);
     // animated accretion disc
     this.holeMat = new THREE.ShaderMaterial({
-      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : currentTable.id === 'neon' ? 0xff2bd6 : currentTable.id === 'clockwork' ? 0xd94fb0 : 0x8a4dff) }, colB: { value: new THREE.Color(currentTable.id === 'clockwork' ? '#ffb347' : this.theme.accent) } },
+      uniforms: { time: { value: 0 }, intensity: { value: 1 }, colA: { value: new THREE.Color(currentTable.id === 'abyss' ? 0x1f8cff : currentTable.id === 'neon' ? 0xff2bd6 : currentTable.id === 'clockwork' ? 0xd94fb0 : currentTable.id === 'ember' ? 0xff3010 : 0x8a4dff) }, colB: { value: new THREE.Color(currentTable.id === 'clockwork' ? '#ffb347' : currentTable.id === 'ember' ? '#ffc24a' : this.theme.accent) } },
       vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: /* glsl */ `
         uniform float time; uniform float intensity; uniform vec3 colA; uniform vec3 colB; varying vec2 vUv;
@@ -1428,21 +1517,24 @@ export class TableView {
       blending: THREE.AdditiveBlending,
     });
     // the clockwork Alchemist sits by the wall, so its swirl is smaller
-    const discSize = currentTable.id === 'clockwork' ? 7.5 : 14;
+    const discSize = currentTable.id === 'clockwork' ? 7.5 : currentTable.id === 'ember' ? 8.5 : 14;
     const disc = new THREE.Mesh(new THREE.PlaneGeometry(discSize, discSize), this.holeMat);
     disc.rotation.x = -Math.PI / 2;
     tp(x, y, 0.06, disc.position);
     disc.renderOrder = 5;
     this.table.add(disc);
     // vertical beam when the hole is "ready"
-    const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.id === 'abyss' ? 0x5fd8ff : currentTable.id === 'neon' ? 0xff5ce0 : currentTable.id === 'clockwork' ? 0xffc06b : 0xb06bff).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const beamMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(currentTable.id === 'abyss' ? 0x5fd8ff : currentTable.id === 'neon' ? 0xff5ce0 : currentTable.id === 'clockwork' ? 0xffc06b : currentTable.id === 'ember' ? 0xff8a2a : 0xb06bff).multiplyScalar(2), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
     this.holeBeam = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 2.2, 10, 24, 1, true), beamMat);
     tp(x, y, 5, this.holeBeam.position);
     this.holeBeam.renderOrder = 6;
     this.table.add(this.holeBeam);
     if (SCOOP) this.buildScoop();
     if (PORTAL) this.buildPortal();
-    if (BASH_TOY) this.buildChronoEngine();
+    if (BASH_TOY && currentTable.id === 'ember') {
+      this.dragon = buildDragon(BASH_TOY.x, BASH_TOY.y, BLACK_HOLE, this.disposables);
+      this.table.add(this.dragon.group);
+    } else if (BASH_TOY) this.buildChronoEngine();
     if (CAPTIVE) this.buildCaptive();
   }
 
@@ -1498,6 +1590,12 @@ export class TableView {
     tp(x, y, 0.07, rim.position);
     rim.renderOrder = 5;
     this.table.add(rim);
+    if (currentTable.id === 'ember') {
+      // the castle tower stands behind the lock
+      this.tower = buildTower(x + 1.8, y + 4.0, this.disposables);
+      this.table.add(this.tower.group);
+      return;
+    }
     // the portal frame: a brass gear ring standing up behind the hole, glowing inside
     const frame = new THREE.Group();
     tp(x + 1.2, y + 1.6, 2.6, frame.position);
@@ -1841,6 +1939,14 @@ export class TableView {
     this.neonRails = [];
     this.neonPools = [];
     this.themeLights = [];
+    this.dragon = null;
+    this.tower = null;
+    this.portalGlow = null;
+    this.portalRim = null;
+    this.portalFrame = null;
+    this.engineTop = null;
+    this.engineGears = [];
+    this.engineHands = [];
     this.rings = new Rings(18);
     this.popups = new Popups(10);
     this.build(this.theme, q, this.skin);
@@ -2277,13 +2383,36 @@ export class TableView {
       this.scoopRim.opacity = 0.45 + 0.25 * Math.sin(t * 3) + busy * 0.3 + game.scoopFlash * 0.5;
     }
     // the Time Portal glows when the lock or the super jackpot is lit, and spins while it holds a ball
-    if (this.portalGlow && this.portalRim && this.portalFrame) {
+    if (this.portalGlow && this.portalRim) {
       const lit = game.lockLit || game.superJackpotLit ? 1 : 0;
       const busy = game.portalBall ? 1 : 0;
       this.portalGlow.color.set(currentTable.colors.lock).multiplyScalar(1 + lit * 1.5 + busy * 2 + game.portalFlash * 3 + 0.4 * Math.sin(t * 5));
       this.portalRim.opacity = 0.35 + lit * 0.4 * (0.6 + 0.4 * Math.sin(t * 6)) + busy * 0.3 + game.portalFlash * 0.5;
-      const ring = this.portalFrame.children[0];
-      ring.rotation.y += rdt * (0.3 + lit * 1.5 + busy * 5);
+      if (this.portalFrame) this.portalFrame.children[0].rotation.y += rdt * (0.3 + lit * 1.5 + busy * 5);
+      if (this.tower) {
+        // the tower's windows and its fire burn brighter when the lock is lit or holds a ball
+        const k = game.tilted ? 0.2 : 1 + lit * 0.8 * (0.6 + 0.4 * Math.sin(t * 6)) + busy * 1.2 + game.portalFlash * 2;
+        this.tower.windows.color.set('#ffb04a').multiplyScalar(1.4 * k);
+        this.tower.flame.color.set('#ff8a2a').multiplyScalar((1.6 + 0.4 * Math.sin(t * 13) + 0.3 * Math.sin(t * 29)) * k);
+        this.tower.flameMesh.scale.set(1, 0.85 + 0.2 * Math.sin(t * 11) + 0.1 * Math.sin(t * 23), 1);
+        this.tower.light.intensity = 10 + 6 * k + 2 * Math.sin(t * 17);
+      }
+    }
+    // the dragon breathes: its mouth glows, brighter when the mouth is lit or holds a ball;
+    // a hit makes it flinch, and its jaw opens wide while it holds a ball
+    if (this.dragon) {
+      const d = this.dragon;
+      const fl = game.targetFlash['satellite'] ?? 0;
+      const holeLit = (L['arrowHole'] ?? 0) > 0.5;
+      const k = game.tilted ? 0.15 : 0.9 + 0.35 * Math.sin(t * 2.3) + (holeLit ? 0.8 + 0.4 * Math.sin(t * 7) : 0) + (game.holeBall ? 2.5 : 0) + fl * 2;
+      d.mouth.color.set('#ff7a1a').multiplyScalar(1.4 * k);
+      d.light.intensity = 10 + 14 * k;
+      d.eyes.color.set('#ffd23a').multiplyScalar(game.tilted ? 0.3 : 1.6 + fl * 3);
+      const open = game.holeBall ? 0.95 : 0.5 + 0.06 * Math.sin(t * 2.3);
+      d.jaw.rotation.x += (open - d.jaw.rotation.x) * Math.min(1, rdt * 8);
+      d.head.position.y = d.head.userData.baseY + 0.12 * Math.sin(t * 1.4) + fl * 0.35;
+      d.head.rotation.z = fl * 0.18 * Math.sin(t * 40);
+      d.body.emissiveIntensity = 0.35 + fl * 1.5;
     }
     // the Chrono Engine's gears turn and its hands sweep; a hit makes the gears spin up
     if (this.engineTop) {

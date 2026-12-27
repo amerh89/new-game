@@ -186,7 +186,7 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
       run(g, 0.1);
     }
     expect(g.rank).toBe(RANKS.length - 1);
-    expect(RANKS[g.rank]).toBe({ galactic: 'Fleet Admiral', abyss: 'Trench Master', neon: 'Neon Legend', clockwork: 'Master of Time' }[table]);
+    expect(RANKS[g.rank]).toBe({ galactic: 'Fleet Admiral', abyss: 'Trench Master', neon: 'Neon Legend', clockwork: 'Master of Time', ember: 'Dragon Lord' }[table]);
     expect(g.missionLoop).toBe(1);
     expect(g.summary().campaignComplete).toBe(true);
   });
