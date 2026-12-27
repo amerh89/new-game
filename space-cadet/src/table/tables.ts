@@ -125,6 +125,8 @@ export interface TableSpec {
   caps?: [number, number][][];
   /** move some playfield lights: light id -> [x, y, rotation] */
   insertAt?: Record<string, [number, number, number?]>;
+  /** lights this table leaves out, by id; an id ending in * leaves out every light that starts with it */
+  hideInserts?: string[];
   /** a short row of lights beside the right-hand bumper pair, and its arrow */
   belt: { from: [number, number]; to: [number, number]; arrow: [number, number, number] };
   colors: {
@@ -564,6 +566,8 @@ const CLOCKWORK: TableSpec = {
       { x: 8.6, y: 85.4, h: 6.4 },
     ],
   },
+  // the dragon painting fills the middle, so the rings of small lights around it stay off
+  hideInserts: ['ring*', 'mission0', 'mission1', 'mission2', 'mission3', 'mission4', 'mission5', 'mission6', 'mission7', 'mission8', 'missionTL*', 'portalRing*', 'belt*', 'arrowBelt*', 'bonusX*', 'dropL*', 'satelliteL', 'arrowHole*'],
   insertAt: {
     arrowRampL: [15.2, 53.4, -0.02],
     arrowRampR: [38.3, 43.4, 0],
@@ -677,9 +681,9 @@ const EMBER: TableSpec = {
   },
   bumpers: [
     // three dragon eggs in a nest at the top left, spaced so a ball always rolls out
-    { id: 'bumper0', x: 11.8, y: 86.4, r: 2.2 },
-    { id: 'bumper1', x: 19.4, y: 87.8, r: 2.2 },
-    { id: 'bumper2', x: 15.4, y: 79.8, r: 2.2 },
+    { id: 'bumper0', x: 11.4, y: 87.2, r: 2.2 },
+    { id: 'bumper1', x: 19.2, y: 87.6, r: 2.2 },
+    { id: 'bumper2', x: 15.9, y: 81.0, r: 2.2 },
   ],
   // the dragon's open mouth, right under its head: starts quests (missions)
   hole: { x: 26.5, y: 52.6, r: 1.75, ringR: 6, ejectDeg: -100 },

@@ -441,3 +441,120 @@ export function eggGeometry(r: number, h: number): THREE.LatheGeometry {
   pts[24].x = 0.001;
   return new THREE.LatheGeometry(pts, 36);
 }
+
+// ---- painted pieces ---------------------------------------------------------
+// From the game's near top-down camera, simple 3D shapes read poorly, so the
+// dragon, tower and eggs are painted pictures (seen from above) laid on the table
+// or held just above it, with glow added on top for life.
+
+/** a cut-out picture (PNG with a see-through background) from /textures, loaded once */
+export function emberPicture(file: string): THREE.Texture {
+  const key = `pic:${file}`;
+  let t = cache.get(key);
+  if (!t) {
+    t = loader ? loader.load(`/textures/${file}`) : new THREE.Texture();
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = 8;
+    cache.set(key, t);
+  }
+  return t;
+}
+
+/** a flat picture lying on the table at height h, w wide and d deep (table units) */
+export function picturePlane(file: string, w: number, d: number, disposables: { dispose(): void }[]) {
+  const mat = new THREE.MeshBasicMaterial({ map: emberPicture(file), transparent: true, depthWrite: false, alphaTest: 0.02 });
+  const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
+  disposables.push(mat, geo);
+  return { mesh: new THREE.Mesh(geo, mat), mat };
+}
+
+/** a soft round glow, added on top of whatever is under it */
+function glowDisc(r: number, color: number, disposables: { dispose(): void }[]) {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, 'rgba(255,255,255,1)');
+  gr.addColorStop(0.35, 'rgba(255,255,255,0.55)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr;
+  g.fillRect(0, 0, 64, 64);
+  const tex = new THREE.CanvasTexture(c);
+  const mat = new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const geo = new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2);
+  disposables.push(mat, geo, tex);
+  return { mesh: new THREE.Mesh(geo, mat), mat };
+}
+
+export interface PaintedDragonHandles {
+  group: THREE.Group;
+  mouth: THREE.MeshBasicMaterial;
+  eyes: THREE.MeshBasicMaterial;
+  light: THREE.PointLight;
+}
+
+/**
+ * The dragon is painted into the playfield (see ember-art.ts); this adds what
+ * moves: fire glowing in its mouth, its eyes, and a light that warms the gold.
+ */
+export function buildPaintedDragon(
+  centre: [number, number], art: { h: number; aspect: number; mouth: readonly [number, number]; eyes: readonly (readonly [number, number])[] },
+  disposables: { dispose(): void }[],
+): PaintedDragonHandles {
+  const group = new THREE.Group();
+  const w = art.h * art.aspect;
+  const at = (u: number, v: number): [number, number] => [centre[0] + (u - 0.5) * w, centre[1] + (0.5 - v) * art.h];
+  const [mx, my] = at(art.mouth[0], art.mouth[1]);
+  const mouth = glowDisc(2.6, 0xff7a1a, disposables);
+  tp(mx, my, 0.25, mouth.mesh.position);
+  mouth.mesh.renderOrder = 7;
+  group.add(mouth.mesh);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  disposables.push(eyeMat);
+  for (const [u, v] of art.eyes) {
+    const e = glowDisc(0.75, 0xffd23a, disposables);
+    e.mesh.material = eyeMat;
+    eyeMat.map = e.mat.map;
+    const [ex, ey] = at(u, v);
+    tp(ex, ey, 0.22, e.mesh.position);
+    e.mesh.renderOrder = 7;
+    group.add(e.mesh);
+  }
+  const light = new THREE.PointLight(0xff8a2a, 20, 14, 1.6);
+  tp(mx, my + 2, 3, light.position);
+  group.add(light);
+  return { group, mouth: mouth.mat, eyes: eyeMat, light };
+}
+
+export interface PaintedTowerHandles {
+  group: THREE.Group;
+  picture: THREE.MeshBasicMaterial;
+  flame: THREE.MeshBasicMaterial;
+  flameMesh: THREE.Mesh;
+  light: THREE.PointLight;
+}
+
+/** the castle tower: a painted tower held above the table, with a fire burning in it */
+export function buildPaintedTower(x: number, y: number, size: number, disposables: { dispose(): void }[]): PaintedTowerHandles {
+  const group = new THREE.Group();
+  const aspect = 412 / 520;
+  const shadow = glowDisc(size * 0.55, 0x000000, disposables);
+  shadow.mat.blending = THREE.NormalBlending;
+  shadow.mat.color.set(0x000000);
+  shadow.mat.opacity = 0.75;
+  tp(x + 0.6, y - 0.8, 0.06, shadow.mesh.position);
+  group.add(shadow.mesh);
+  const pic = picturePlane('ember_tower_top.png', size * aspect, size, disposables);
+  tp(x, y, 6.6, pic.mesh.position);
+  pic.mesh.renderOrder = 8;
+  group.add(pic.mesh);
+  // the brazier sits a little above the middle of the picture
+  const flame = glowDisc(1.6, 0xff8a2a, disposables);
+  tp(x - 0.01 * size, y + 0.014 * size, 6.7, flame.mesh.position);
+  flame.mesh.renderOrder = 9;
+  group.add(flame.mesh);
+  const light = new THREE.PointLight(0xffa040, 14, 16, 1.5);
+  tp(x, y - 2, 8, light.position);
+  group.add(light);
+  return { group, picture: pic.mat, flame: flame.mat, flameMesh: flame.mesh, light };
+}

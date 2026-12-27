@@ -20,8 +20,8 @@ import {
 } from './textures';
 import { drawNeonChase, drawLedDot, drawStreetPulse, drawSoftGlow, drawSpill } from './neon-art';
 import { drawClockFace, drawGearCap } from './clock-art';
-import { loadEmberArt, emberArtReady, drawShieldFace } from './ember-art';
-import { buildDragon, buildTower, eggGeometry, emberTexture, type DragonHandles, type TowerHandles } from './ember-parts';
+import { loadEmberArt, emberArtReady, drawShieldFace, DRAGON_ART, dragonArtCentre } from './ember-art';
+import { emberTexture, buildPaintedDragon, buildPaintedTower, picturePlane, type PaintedDragonHandles, type PaintedTowerHandles } from './ember-parts';
 import { Particles, Rings, Popups } from './particles';
 import { loadRoomHDR, loadCabinetWood } from './assets';
 
@@ -150,7 +150,7 @@ export class TableView {
   private ballGlowMat!: THREE.MeshBasicMaterial;
   private ballGeo = new THREE.SphereGeometry(BALL_RADIUS, 48, 32);
   private flippers: THREE.Group[] = [];
-  private bumpers: { group: THREE.Group; cap: THREE.Mesh; capMat: THREE.MeshStandardMaterial; body: THREE.MeshPhysicalMaterial; lamp: THREE.MeshBasicMaterial; color: THREE.Color; skirt: THREE.Mesh; ring: THREE.Mesh }[] = [];
+  private bumpers: { group: THREE.Group; cap: THREE.Mesh; capMat: THREE.MeshStandardMaterial; body: THREE.MeshPhysicalMaterial; lamp: THREE.MeshBasicMaterial; color: THREE.Color; skirt: THREE.Mesh; ring: THREE.Mesh; egg?: THREE.MeshBasicMaterial }[] = [];
   private slingMats: THREE.MeshPhysicalMaterial[] = [];
   private slingRubbers: THREE.Object3D[] = [];
   private drops: { mesh: THREE.Mesh; y: number }[] = [];
@@ -175,8 +175,8 @@ export class TableView {
   private crystalMat: THREE.MeshBasicMaterial | null = null;
   private scoopRim: THREE.MeshBasicMaterial | null = null;
   /** ember parts: the dragon on its gold and the castle tower */
-  private dragon: DragonHandles | null = null;
-  private tower: TowerHandles | null = null;
+  private dragon: PaintedDragonHandles | null = null;
+  private tower: PaintedTowerHandles | null = null;
   private spinner!: THREE.Object3D;
   private gate!: THREE.Object3D;
   private orbitGate!: THREE.Object3D;
@@ -435,7 +435,7 @@ export class TableView {
       envMapIntensity: 0.35,
       // the artwork glows a little by itself, like a playfield lit from all around,
       // so the dark themes don't sink into black away from the lights
-      emissive: new THREE.Color(0xffffff), emissiveMap: map, emissiveIntensity: currentTable.id === 'neon' ? NEON_PLAYFIELD_GLOW : currentTable.id === 'clockwork' ? PLAYFIELD_GLOW * 1.45 : currentTable.id === 'ember' ? PLAYFIELD_GLOW * 1.7 : PLAYFIELD_GLOW,
+      emissive: new THREE.Color(0xffffff), emissiveMap: map, emissiveIntensity: currentTable.id === 'neon' ? NEON_PLAYFIELD_GLOW : currentTable.id === 'clockwork' ? PLAYFIELD_GLOW * 1.45 : currentTable.id === 'ember' ? PLAYFIELD_GLOW * 1.6 : PLAYFIELD_GLOW,
     });
     const pf = new THREE.Mesh(geo, this.playfieldMat);
     pf.receiveShadow = true;
@@ -855,6 +855,7 @@ export class TableView {
     const rodGeo = new THREE.CylinderGeometry(0.1, 0.1, 1.4, 8);
     const screwGeo = new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
     BUMPERS.forEach((b, i) => {
+      let eggMat: THREE.MeshBasicMaterial | undefined;
       const color = currentTable.id === 'clockwork' ? '#ffb347' : currentTable.id === 'ember' ? '#ff6a1a' : [this.theme.primary, this.theme.accent, this.theme.secondary, '#ff9a2e', '#ff9a2e'][i];
       const group = new THREE.Group();
       tp(b.x, b.y, 0, group.position);
@@ -901,31 +902,19 @@ export class TableView {
         group.add(this.gearMesh(3.55, 3.05, 14, 0.45, this.std({ color: 0xc99a3e, metalness: 1, roughness: 0.3 }), 0.95));
       }
       if (currentTable.id === 'ember') {
-        // a dragon egg standing in a nest of black rock: the egg is the part that flashes
+        // a painted dragon egg in its nest, seen from above, riding on the bumper cap so it bobs when hit
         body.visible = false;
         lamp.visible = false;
         ring.visible = false;
-        skirt.material = this.std({ color: 0x1a0c08, roughness: 0.9, map: emberTexture('basalt', [2, 0.4]) });
-        cap.geometry = eggGeometry(2.25, 3.9);
-        const eggTex = emberTexture('egg', [1, 0.8]);
-        // a deep red shell; its cracks glow hot gold
-        capMat.map = null;
-        capMat.emissiveMap = eggTex;
-        capMat.emissive = new THREE.Color(0xffc060);
-        capMat.color = new THREE.Color(0xa8200c);
-        capMat.roughness = 0.35;
-        capMat.clearcoat = 0.6;
-        capMat.needsUpdate = true;
+        skirt.visible = false;
+        base.visible = false;
+        capMat.visible = false;
         cap.children.forEach((ch) => (ch.visible = false));
-        cap.position.y = 2.05;
-        cap.geometry.translate(0, -1.75, 0);
-        const nest = new THREE.Mesh(
-          new THREE.TorusGeometry(2.75, 0.55, 10, 28).rotateX(Math.PI / 2),
-          this.std({ color: 0x2a1610, roughness: 0.95, map: emberTexture('basalt', [4, 1]), emissive: new THREE.Color(0x3a0c00), emissiveIntensity: 0.6 }),
-        );
-        nest.position.y = 0.35;
-        nest.castShadow = true;
-        group.add(nest);
+        const egg = picturePlane('ember_egg_top.png', 7.6, 8.0, this.disposables);
+        egg.mesh.position.y = 0.1;
+        egg.mesh.renderOrder = 4;
+        cap.add(egg.mesh);
+        eggMat = egg.mat;
       }
       if (currentTable.id === 'neon') {
         // a neon tube around the foot of each bumper, and a brighter lit body
@@ -937,7 +926,7 @@ export class TableView {
         group.add(neon);
       }
       this.table.add(group);
-      this.bumpers.push({ group, cap, capMat, body: bodyMat, lamp: lampMat, color: new THREE.Color(color), skirt, ring });
+      this.bumpers.push({ group, cap, capMat, body: bodyMat, lamp: lampMat, color: new THREE.Color(color), skirt, ring, egg: eggMat });
     });
   }
 
@@ -1286,7 +1275,7 @@ export class TableView {
       const stone = !!currentTable.stoneRamps?.includes(r.id);
       // a stone ramp: an opaque paved floor and thick stone walls (the ember table's dragon tail)
       const stoneMat = stone
-        ? this.std({ map: emberTexture('stone', [1, 1]), color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide, emissive: new THREE.Color(0xffffff), emissiveMap: emberTexture('stone', [1, 1]), emissiveIntensity: 0.42 })
+        ? this.std({ map: emberTexture('stone2', [0.35, 0.45]), color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide, emissive: new THREE.Color(0xffffff), emissiveMap: emberTexture('stone2', [0.35, 0.45]), emissiveIntensity: 0.5 })
         : null;
       if (stone && stoneMat) {
         const floor = new THREE.Mesh(floorGeo, stoneMat);
@@ -1533,7 +1522,8 @@ export class TableView {
     if (SCOOP) this.buildScoop();
     if (PORTAL) this.buildPortal();
     if (BASH_TOY && currentTable.id === 'ember') {
-      this.dragon = buildDragon(BASH_TOY.x, BASH_TOY.y, BLACK_HOLE, this.disposables);
+      // the dragon itself is painted into the playfield; this adds its glowing mouth and eyes
+      this.dragon = buildPaintedDragon(dragonArtCentre(), DRAGON_ART, this.disposables);
       this.table.add(this.dragon.group);
     } else if (BASH_TOY) this.buildChronoEngine();
     if (CAPTIVE) this.buildCaptive();
@@ -1593,7 +1583,7 @@ export class TableView {
     this.table.add(rim);
     if (currentTable.id === 'ember') {
       // the castle tower stands behind the lock
-      this.tower = buildTower(x + 1.8, y + 4.0, this.disposables);
+      this.tower = buildPaintedTower(x + 1.9, y + 4.6, 10.5, this.disposables);
       this.table.add(this.tower.group);
       return;
     }
@@ -1874,6 +1864,11 @@ export class TableView {
       emissive: s.emissive ? new THREE.Color(s.emissive) : new THREE.Color(0), emissiveIntensity: s.emissiveIntensity ?? 0,
       transparent: !!s.glass, opacity: s.glass ? 0.55 : 1,
     });
+    // on the dark lava table a plain steel ball gets a faint glow of its own so it stays easy to follow
+    if (currentTable.id === 'ember' && !s.emissive) {
+      this.ballMat.emissive = new THREE.Color(0x8a7a66);
+      this.ballMat.emissiveIntensity = 0.55;
+    }
     if (this.cubeRT) this.ballMat.envMap = this.cubeRT.texture;
     this.ballGlowMat?.dispose();
     this.ballGlowMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(s.emissive ?? '#000').multiplyScalar(3) });
@@ -1915,6 +1910,7 @@ export class TableView {
       }
     });
     this.disposables = [];
+    if (this.ballMat) this.buildBallMaterial();
     this.scene.remove(this.hemi);
     this.scene.remove(this.sky);
     this.sky.geometry.dispose();
@@ -2226,7 +2222,8 @@ export class TableView {
     // bumpers
     this.bumpers.forEach((b, i) => {
       const fl = game.bumperFlash[i];
-      b.capMat.emissiveIntensity = (currentTable.id === 'ember' ? 1.6 : 0.6) + fl * 3.5;
+      b.capMat.emissiveIntensity = 0.6 + fl * 3.5;
+      if (b.egg) b.egg.color.setScalar(1.05 + fl * 1.6);
       b.body.emissiveIntensity = 0.45 + fl * 2.5;
       b.lamp.color.copy(b.color).multiplyScalar(0.9 + fl * 4);
       b.skirt.position.y = 0.55 - fl * 0.3;
@@ -2315,7 +2312,7 @@ export class TableView {
       const lit = rampLit(lane.id);
       lane.tex.offset.x -= rdt * (game.multiball ? 2.4 : lit ? 1.6 : 0.4);
       // unlit: barely there; lit: bright pulsing chevrons; a shot flashes the whole lane
-      const k = lit ? 1.5 + 1.1 * pulse : 0.12;
+      const k = lit ? 1.5 + 1.1 * pulse : currentTable.id === 'ember' ? 0 : 0.12;
       lane.mat.color.copy(this.rampColors[lane.id === 'rampL' ? 0 : 1]).multiplyScalar(k + game.rampFlash[lane.id] * 3);
     }
     // neon floor lights: LED strips and street pulses run along; rings breathe
@@ -2393,9 +2390,10 @@ export class TableView {
       if (this.tower) {
         // the tower's windows and its fire burn brighter when the lock is lit or holds a ball
         const k = game.tilted ? 0.2 : 1 + lit * 0.8 * (0.6 + 0.4 * Math.sin(t * 6)) + busy * 1.2 + game.portalFlash * 2;
-        this.tower.windows.color.set('#ffb04a').multiplyScalar(1.4 * k);
-        this.tower.flame.color.set('#ff8a2a').multiplyScalar((1.6 + 0.4 * Math.sin(t * 13) + 0.3 * Math.sin(t * 29)) * k);
-        this.tower.flameMesh.scale.set(1, 0.85 + 0.2 * Math.sin(t * 11) + 0.1 * Math.sin(t * 23), 1);
+        this.tower.picture.color.setScalar(game.tilted ? 0.4 : 1.05 + busy * 0.25 + game.portalFlash * 0.6);
+        this.tower.flame.color.set('#ff8a2a').multiplyScalar((0.9 + 0.25 * Math.sin(t * 13) + 0.15 * Math.sin(t * 29)) * k);
+        const fs = 0.9 + 0.12 * Math.sin(t * 11) + 0.08 * Math.sin(t * 23) + lit * 0.3;
+        this.tower.flameMesh.scale.set(fs, 1, fs);
         this.tower.light.intensity = 10 + 6 * k + 2 * Math.sin(t * 17);
       }
     }
@@ -2405,15 +2403,10 @@ export class TableView {
       const d = this.dragon;
       const fl = game.targetFlash['satellite'] ?? 0;
       const holeLit = (L['arrowHole'] ?? 0) > 0.5;
-      const k = game.tilted ? 0.15 : 0.9 + 0.35 * Math.sin(t * 2.3) + (holeLit ? 0.8 + 0.4 * Math.sin(t * 7) : 0) + (game.holeBall ? 2.5 : 0) + fl * 2;
-      d.mouth.color.set('#ff7a1a').multiplyScalar(1.4 * k);
+      const k = game.tilted ? 0.15 : 0.7 + 0.25 * Math.sin(t * 2.3) + (holeLit ? 0.7 + 0.4 * Math.sin(t * 7) : 0) + (game.holeBall ? 2 : 0) + fl * 1.5;
+      d.mouth.color.set('#ff7a1a').multiplyScalar(k);
       d.light.intensity = 10 + 14 * k;
-      d.eyes.color.set('#ffd23a').multiplyScalar(game.tilted ? 0.3 : 1.6 + fl * 3);
-      const open = game.holeBall ? 0.95 : 0.5 + 0.06 * Math.sin(t * 2.3);
-      d.jaw.rotation.x += (open - d.jaw.rotation.x) * Math.min(1, rdt * 8);
-      d.head.position.y = d.head.userData.baseY + 0.12 * Math.sin(t * 1.4) + fl * 0.35;
-      d.head.rotation.z = fl * 0.18 * Math.sin(t * 40);
-      d.body.emissiveIntensity = 0.35 + fl * 1.5;
+      d.eyes.color.set('#ffd23a').multiplyScalar(game.tilted ? 0.2 : 0.6 + 0.2 * Math.sin(t * 1.7) + fl * 2.5);
     }
     // the Chrono Engine's gears turn and its hands sweep; a hit makes the gears spin up
     if (this.engineTop) {

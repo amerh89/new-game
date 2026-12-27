@@ -473,6 +473,11 @@ function construct(spec: TableSpec) {
     }
   }
 
+  if (spec.hideInserts) {
+    const hide = (id: string) => spec.hideInserts!.some((h) => (h.endsWith('*') ? id.startsWith(h.slice(0, -1)) : id === h));
+    for (let i = inserts.length - 1; i >= 0; i--) if (hide(inserts[i].id)) inserts.splice(i, 1);
+  }
+
   // build once so the ramp pockets are recorded in `walls` for rendering
   buildTable();
 }

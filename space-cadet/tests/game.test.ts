@@ -436,6 +436,8 @@ describe.each(TABLE_IDS)('game rules on the %s table', (table) => {
     run(g, 16);
     expect(g.bothRampsTime).toBe(0);
     expect(g.isRampLit('rampL')).not.toBe(g.isRampLit('rampR'));
+    // (if the ball happened to drain during those seconds, put the next one in play)
+    if (!g.world.balls.some((x) => x.active && !x.captured)) launch(g);
     // capped at the maximum
     for (let i = 0; i < 20; i++) I(g).rampMade(g.litRamp, ball);
     expect(g.litRampValue).toBe(SCORE.litRampMax);
