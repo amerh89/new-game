@@ -1,0 +1,26 @@
+{
+  "name": "stunt-master-pwa",
+  "private": true,
+  "version": "0.1.0",
+  "description": "STUNT MASTER: CHINATOWN - a PS1-era 3D martial-arts brawler PWA (Phase 1 vertical slice)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}

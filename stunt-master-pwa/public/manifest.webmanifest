@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "Stunt Master: Chinatown",
+  "short_name": "Stunt Master",
+  "description": "A PS1-style 3D kung fu brawler and platformer.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#7a1220",
+  "theme_color": "#7a1220",
+  "categories": ["games"],
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
