@@ -514,8 +514,10 @@ export class TableView {
     // classic white rubber
     const rubber = this.std({ color: 0xeeeae2, metalness: 0, roughness: 0.62 });
     const groups: Record<string, THREE.BufferGeometry[]> = { chrome: [], outer: [], rubber: [] };
+    const overDragon = (wd: (typeof walls)[number]) =>
+      currentTable.id === 'ember' && !!BASH_TOY && wd.pts.every(([px, py]) => Math.hypot(px - BASH_TOY!.x, py - BASH_TOY!.y) < 8);
     for (const wd of walls) {
-      if (wd.layer !== 0) continue;
+      if (wd.layer !== 0 || overDragon(wd)) continue;
       const key = wd.style === 'outer' ? 'outer' : wd.style === 'rubber' ? 'rubber' : 'chrome';
       groups[key].push(...this.wallGeometry(wd));
     }
