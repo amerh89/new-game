@@ -67,11 +67,13 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
   const scales = emberTexture('scales', [10, 1.5]);
   const body = new THREE.MeshPhysicalMaterial({
     map: scales, color: 0xffffff, roughness: 0.42, metalness: 0.05, clearcoat: 0.5, clearcoatRoughness: 0.3,
-    emissive: new THREE.Color(0x5a0a04), emissiveIntensity: 0.35, envMapIntensity: 0.9,
+    // the scales glow a little by themselves, so the dragon reads in the dark cave
+    emissive: new THREE.Color(0xffffff), emissiveMap: scales, emissiveIntensity: 0.55, envMapIntensity: 0.9,
   });
   const headScales = emberTexture('scales', [2, 2]);
   const headMat = body.clone();
   headMat.map = headScales;
+  headMat.emissiveMap = headScales;
   const horn = new THREE.MeshStandardMaterial({ color: 0x3a2214, roughness: 0.5, metalness: 0.1 });
   const hornTip = new THREE.MeshStandardMaterial({ color: 0xe9cf9a, roughness: 0.35, metalness: 0.2 });
   const tooth = new THREE.MeshStandardMaterial({ color: 0xf4ead2, roughness: 0.3 });
@@ -80,7 +82,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
   // ---- the gold: a mound of coins with gems on it ----
   const goldTex = emberTexture('gold', [3, 2]);
   const goldMat = new THREE.MeshStandardMaterial({
-    map: goldTex, color: 0xffffff, metalness: 0.75, roughness: 0.32, emissive: new THREE.Color(0xffa020), emissiveMap: goldTex, emissiveIntensity: 0.28,
+    map: goldTex, color: 0xffffff, metalness: 0.6, roughness: 0.3, emissive: new THREE.Color(0xffffff), emissiveMap: goldTex, emissiveIntensity: 0.62,
   });
   disposables.push(goldMat);
   const mound = new THREE.Mesh(
@@ -315,6 +317,11 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
     }
   }
 
+  // warm light from above, as if from the lava cave's glow, so the dragon stands out
+  const over = new THREE.PointLight(0xffb070, 70, 26, 1.4);
+  tp(x, y - 2, 12, over.position);
+  group.add(over);
+
   return { group, head, jaw, mouth: mouthMat, eyes, light, body };
 }
 
@@ -331,7 +338,7 @@ export function buildTower(x: number, y: number, disposables: { dispose(): void 
   const group = new THREE.Group();
   tp(x, y, 0, group.position);
   const stoneTex = emberTexture('castle', [3, 3]);
-  const stone = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xb8aea4, roughness: 0.85, metalness: 0 });
+  const stone = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xd8cec4, roughness: 0.85, metalness: 0, emissive: new THREE.Color(0xffffff), emissiveMap: stoneTex, emissiveIntensity: 0.35 });
   const darkStone = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x7a706a, roughness: 0.9 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xd9a84e, metalness: 1, roughness: 0.28 });
   disposables.push(stone, darkStone, gold);

@@ -908,11 +908,11 @@ export class TableView {
         skirt.material = this.std({ color: 0x1a0c08, roughness: 0.9, map: emberTexture('basalt', [2, 0.4]) });
         cap.geometry = eggGeometry(2.25, 3.9);
         const eggTex = emberTexture('egg', [1, 0.8]);
-        capMat.map = eggTex;
+        // a deep red shell; its cracks glow hot gold
+        capMat.map = null;
         capMat.emissiveMap = eggTex;
-        // cracks glow hot; the shell between them reads dark red
-        capMat.emissive = new THREE.Color(0xffa040);
-        capMat.color = new THREE.Color(0xff8a70);
+        capMat.emissive = new THREE.Color(0xffc060);
+        capMat.color = new THREE.Color(0xa8200c);
         capMat.roughness = 0.35;
         capMat.clearcoat = 0.6;
         capMat.needsUpdate = true;
@@ -1286,7 +1286,7 @@ export class TableView {
       const stone = !!currentTable.stoneRamps?.includes(r.id);
       // a stone ramp: an opaque paved floor and thick stone walls (the ember table's dragon tail)
       const stoneMat = stone
-        ? this.std({ map: emberTexture('stone', [1, 1]), color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide, emissive: new THREE.Color(0xffffff), emissiveMap: emberTexture('stone', [1, 1]), emissiveIntensity: 0.22 })
+        ? this.std({ map: emberTexture('stone', [1, 1]), color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide, emissive: new THREE.Color(0xffffff), emissiveMap: emberTexture('stone', [1, 1]), emissiveIntensity: 0.42 })
         : null;
       if (stone && stoneMat) {
         const floor = new THREE.Mesh(floorGeo, stoneMat);
