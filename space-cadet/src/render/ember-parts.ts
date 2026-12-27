@@ -84,7 +84,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
   });
   disposables.push(goldMat);
   const mound = new THREE.Mesh(
-    new THREE.LatheGeometry([[0, 2.3], [0.9, 2.15], [1.8, 1.65], [2.6, 0.95], [3.2, 0.35], [3.55, 0.05], [3.6, 0]].map(([a, b]) => new THREE.Vector2(a, b)), 40),
+    new THREE.LatheGeometry([[0, 3.0], [0.9, 2.8], [1.8, 2.15], [2.6, 1.2], [3.2, 0.45], [3.55, 0.05], [3.6, 0]].map(([a, b]) => new THREE.Vector2(a, b)), 40),
     goldMat,
   );
   tp(x, y, 0, mound.position);
@@ -102,7 +102,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
     const R = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
     for (let i = 0; i < N; i++) {
       const a = R() * Math.PI * 2, r = Math.sqrt(R()) * 3.9;
-      const h = r < 3.55 ? Math.max(0, 2.3 * (1 - (r / 3.6) ** 1.6)) : 0;
+      const h = r < 3.55 ? Math.max(0, 3.0 * (1 - (r / 3.6) ** 1.6)) : 0;
       tp(x + Math.cos(a) * r, y + Math.sin(a) * r, h + 0.04, p);
       e.set((R() - 0.5) * 1.2, R() * 6, (R() - 0.5) * 1.2);
       q.setFromEuler(e);
@@ -117,7 +117,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
     disposables.push(ruby, emerald);
     for (let i = 0; i < 9; i++) {
       const a = R() * Math.PI * 2, r = 0.6 + R() * 2.6;
-      const h = Math.max(0, 2.3 * (1 - (r / 3.6) ** 1.6));
+      const h = Math.max(0, 3.0 * (1 - (r / 3.6) ** 1.6));
       const gem = new THREE.Mesh(gemGeo, i % 2 ? ruby : emerald);
       tp(x + Math.cos(a) * r, y + Math.sin(a) * r, h + 0.15, gem.position);
       gem.rotation.set(R(), R(), R());
@@ -135,7 +135,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
     const t = k / 20;
     const a = ((a0 + sweep * t) * Math.PI) / 180;
     const r = 3.05 + t * 0.35;
-    const h = 1.05 + Math.sin(t * Math.PI) * 0.55 - t * 0.55;
+    const h = 1.25 + Math.sin(t * Math.PI) * 0.7 - t * 0.75;
     coilPts.push(tp(x + Math.cos(a) * r, y + Math.sin(a) * r, h));
   }
   // the tail tip curls outward a little
@@ -144,7 +144,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
     coilPts.push(tp(x + Math.cos(a) * 3.55, y + Math.sin(a) * 3.55, 0.35));
   }
   const coil = new THREE.CatmullRomCurve3(coilPts);
-  const bodyMesh = new THREE.Mesh(taperedTube(coil, 120, 14, (u) => 0.82 * (1 - u) ** 0.8 + 0.12), body);
+  const bodyMesh = new THREE.Mesh(taperedTube(coil, 120, 14, (u) => 1.0 * (1 - u) ** 0.8 + 0.12), body);
   bodyMesh.castShadow = true;
   group.add(bodyMesh);
   // spikes down the back, gold-tipped
@@ -154,7 +154,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
     for (let k = 1; k < 24; k++) {
       const u = k / 26;
       const p = coil.getPointAt(u);
-      const r = 0.82 * (1 - u) ** 0.8 + 0.12;
+      const r = 1.0 * (1 - u) ** 0.8 + 0.12;
       const sp = new THREE.Mesh(spikeGeo, k % 3 ? horn : hornTip);
       sp.position.copy(p).add(new THREE.Vector3(0, r * 0.85, 0));
       sp.scale.setScalar(0.5 + (1 - u) * 0.9);
@@ -168,15 +168,15 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
 
   // ---- the neck, rising from the front of the coil ----
   const start = coilPts[0];
-  const headBase = tp(mouth.x, mouth.y + 4.1, 5.0);
+  const headBase = tp(mouth.x, mouth.y + 4.6, 7.0);
   const neck = new THREE.CatmullRomCurve3([
     start.clone().add(new THREE.Vector3(0, -0.1, 0.05)),
-    tp(x + 0.8, y - 3.6, 2.6),
-    tp(x + 0.3, y - 3.4, 4.3),
+    tp(x + 1.0, y - 3.4, 3.4),
+    tp(x + 0.5, y - 2.6, 5.8),
     headBase.clone().add(new THREE.Vector3(0, 0.1, -0.5)),
     headBase,
   ]);
-  const neckMesh = new THREE.Mesh(taperedTube(neck, 60, 14, (u) => 0.82 - u * 0.2), body);
+  const neckMesh = new THREE.Mesh(taperedTube(neck, 60, 14, (u) => 1.05 - u * 0.3), body);
   neckMesh.castShadow = true;
   group.add(neckMesh);
   {
@@ -187,8 +187,9 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
       const u = k / 7.5;
       const p = neck.getPointAt(u);
       const sp = new THREE.Mesh(spikeGeo, horn);
-      sp.position.copy(p).add(new THREE.Vector3(0, 0.55, -0.35));
+      sp.position.copy(p).add(new THREE.Vector3(0, 0.7, -0.45));
       sp.rotation.x = -0.8;
+      sp.scale.setScalar(1.5);
       group.add(sp);
     }
   }
@@ -201,7 +202,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
   const toMouth = tp(mouth.x, mouth.y, 0.6).sub(headBase);
   head.rotation.y = Math.atan2(toMouth.x, toMouth.z);
   head.rotation.x = Math.atan2(-toMouth.y, Math.hypot(toMouth.x, toMouth.z)) * 0.55;
-  head.scale.setScalar(1.18);
+  head.scale.setScalar(1.9);
   const skull = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), headMat);
   skull.scale.set(0.95, 0.78, 1.15);
   skull.castShadow = true;
@@ -252,7 +253,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
   fire.position.set(0, -0.32, 1.25);
   fire.scale.set(0.9, 0.55, 1.6);
   head.add(fire);
-  const light = new THREE.PointLight(0xff7a20, 24, 14, 1.6);
+  const light = new THREE.PointLight(0xff7a20, 24, 18, 1.5);
   light.position.set(0, -0.8, 1.8);
   head.add(light);
   // eyes
@@ -334,7 +335,7 @@ export function buildTower(x: number, y: number, disposables: { dispose(): void 
   const darkStone = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x7a706a, roughness: 0.9 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xd9a84e, metalness: 1, roughness: 0.28 });
   disposables.push(stone, darkStone, gold);
-  const H = 7.2, R = 2.25;
+  const H = 9.5, R = 2.7;
   const shaft = new THREE.Mesh(new THREE.CylinderGeometry(R * 0.94, R, H, 32), stone);
   shaft.position.y = H / 2;
   shaft.castShadow = shaft.receiveShadow = true;

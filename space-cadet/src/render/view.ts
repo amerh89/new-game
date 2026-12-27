@@ -435,7 +435,7 @@ export class TableView {
       envMapIntensity: 0.35,
       // the artwork glows a little by itself, like a playfield lit from all around,
       // so the dark themes don't sink into black away from the lights
-      emissive: new THREE.Color(0xffffff), emissiveMap: map, emissiveIntensity: currentTable.id === 'neon' ? NEON_PLAYFIELD_GLOW : currentTable.id === 'clockwork' ? PLAYFIELD_GLOW * 1.45 : currentTable.id === 'ember' ? PLAYFIELD_GLOW * 1.3 : PLAYFIELD_GLOW,
+      emissive: new THREE.Color(0xffffff), emissiveMap: map, emissiveIntensity: currentTable.id === 'neon' ? NEON_PLAYFIELD_GLOW : currentTable.id === 'clockwork' ? PLAYFIELD_GLOW * 1.45 : currentTable.id === 'ember' ? PLAYFIELD_GLOW * 1.55 : PLAYFIELD_GLOW,
     });
     const pf = new THREE.Mesh(geo, this.playfieldMat);
     pf.receiveShadow = true;
@@ -907,11 +907,12 @@ export class TableView {
         ring.visible = false;
         skirt.material = this.std({ color: 0x1a0c08, roughness: 0.9, map: emberTexture('basalt', [2, 0.4]) });
         cap.geometry = eggGeometry(2.25, 3.9);
-        const eggTex = emberTexture('egg', [1.5, 1.2]);
+        const eggTex = emberTexture('egg', [1, 0.8]);
         capMat.map = eggTex;
         capMat.emissiveMap = eggTex;
-        capMat.emissive = new THREE.Color(0xff7a2a);
-        capMat.color = new THREE.Color(0xffffff);
+        // cracks glow hot; the shell between them reads dark red
+        capMat.emissive = new THREE.Color(0xffa040);
+        capMat.color = new THREE.Color(0xff8a70);
         capMat.roughness = 0.35;
         capMat.clearcoat = 0.6;
         capMat.needsUpdate = true;
@@ -1285,7 +1286,7 @@ export class TableView {
       const stone = !!currentTable.stoneRamps?.includes(r.id);
       // a stone ramp: an opaque paved floor and thick stone walls (the ember table's dragon tail)
       const stoneMat = stone
-        ? this.std({ map: emberTexture('stone', [1, 1]), color: 0xc8b8a4, roughness: 0.85, side: THREE.DoubleSide })
+        ? this.std({ map: emberTexture('stone', [1, 1]), color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide, emissive: new THREE.Color(0xffffff), emissiveMap: emberTexture('stone', [1, 1]), emissiveIntensity: 0.22 })
         : null;
       if (stone && stoneMat) {
         const floor = new THREE.Mesh(floorGeo, stoneMat);
@@ -1317,7 +1318,7 @@ export class TableView {
         return g;
       };
       for (const side of wire ? [] : [L, R]) {
-        const wall = new THREE.Mesh(wallRibbon(side, stone ? -0.9 : 0, 1.9), stone ? this.std({ color: 0x5a4a3e, roughness: 0.9, side: THREE.DoubleSide, map: emberTexture('castle', [6, 0.5]) }) : acrylic);
+        const wall = new THREE.Mesh(wallRibbon(side, stone ? -0.9 : 0, 1.9), stone ? this.std({ color: 0xb8a898, roughness: 0.9, side: THREE.DoubleSide, map: emberTexture('castle', [6, 0.5]), emissive: new THREE.Color(0x2a1408), emissiveIntensity: 1 }) : acrylic);
         if (stone) {
           // wall uvs run along the ramp so the stone blocks follow it
           const uvs: number[] = [];
@@ -1517,7 +1518,7 @@ export class TableView {
       blending: THREE.AdditiveBlending,
     });
     // the clockwork Alchemist sits by the wall, so its swirl is smaller
-    const discSize = currentTable.id === 'clockwork' ? 7.5 : currentTable.id === 'ember' ? 8.5 : 14;
+    const discSize = currentTable.id === 'clockwork' ? 7.5 : currentTable.id === 'ember' ? 6 : 14;
     const disc = new THREE.Mesh(new THREE.PlaneGeometry(discSize, discSize), this.holeMat);
     disc.rotation.x = -Math.PI / 2;
     tp(x, y, 0.06, disc.position);
@@ -2225,7 +2226,7 @@ export class TableView {
     // bumpers
     this.bumpers.forEach((b, i) => {
       const fl = game.bumperFlash[i];
-      b.capMat.emissiveIntensity = 0.6 + fl * 3.5;
+      b.capMat.emissiveIntensity = (currentTable.id === 'ember' ? 1.6 : 0.6) + fl * 3.5;
       b.body.emissiveIntensity = 0.45 + fl * 2.5;
       b.lamp.color.copy(b.color).multiplyScalar(0.9 + fl * 4);
       b.skirt.position.y = 0.55 - fl * 0.3;

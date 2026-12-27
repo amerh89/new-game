@@ -151,9 +151,12 @@ export function drawEmberPlayfield(theme: Theme, res: number): HTMLCanvasElement
     pat.setTransform(new DOMMatrix().scale((24 * S) / img.basalt.width));
     g.fillStyle = pat;
     g.fillRect(0, 0, W, H);
-    // a little darker under the parts so they stand out, warmer toward the middle
-    g.fillStyle = 'rgba(10,4,2,0.18)';
+    // warm the black rock a little, as if lit by the lava all around
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = 'rgba(70,26,10,0.32)';
     g.fillRect(0, 0, W, H);
+    g.restore();
   } else {
     // procedural stand-in: dark stone with branching lava cracks
     for (let i = 0; i < 2600; i++) {
