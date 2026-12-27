@@ -1222,7 +1222,7 @@ export class TableView {
       const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 16), this.phys({ color: 0xfff6fb, roughness: 0.12, clearcoat: 1, iridescence: 1, iridescenceIOR: 1.6, emissive: new THREE.Color(0xffd8f4), emissiveIntensity: 0.35 }));
       tp(SATELLITE.cx + 0.5, SATELLITE.cy, 2.6, pearl.position);
       this.table.add(pearl);
-    } else {
+    } else if (!BASH_TOY) {
       // little satellite dish model on top of the satellite target
       const dish = new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2.6), this.std({ color: 0xdde4ef, metalness: 0.9, roughness: 0.25, side: THREE.DoubleSide }));
       tp(SATELLITE.cx + 0.8, SATELLITE.cy, 2.6, dish.position);
@@ -2558,17 +2558,19 @@ export class TableView {
         const p = tp(e.x, e.y, (e.h ?? 0) + 1.2);
         const color = this.col.set(e.color ?? '#ffffff');
         const pw = e.power ?? 1;
+        // on the ember table nothing rings, flashes or circles over the painted dragon
+        const onDragon = !!this.dragon && Math.hypot(e.x - dragonArtCentre()[0], e.y - dragonArtCentre()[1]) < DRAGON_ART.h * 0.55;
         switch (e.kind) {
           case 'bumper':
             this.particles.burst(p, color, 26, 34, 0.55, 0.7, 0.5);
             this.particles.burst(p, new THREE.Color(1, 1, 1), 8, 50, 0.25, 0.5, 0.6);
-            this.rings.spawn(tp(e.x, e.y, 0.2), color, 5, 0.4);
-            this.flashAt(p, color, 120);
+            if (!onDragon) this.rings.spawn(tp(e.x, e.y, 0.2), color, 5, 0.4);
+            if (!onDragon) this.flashAt(p, color, 120);
             this.kick(0.5);
             break;
           case 'sling':
             this.particles.burst(p, color, 18, 30, 0.45, 0.55, 0.3);
-            this.flashAt(p, color, 70);
+            if (!onDragon) this.flashAt(p, color, 70);
             this.kick(0.35);
             break;
           case 'spark':
@@ -2579,19 +2581,24 @@ export class TableView {
             this.kick(0.4);
             break;
           case 'hole':
+            if (onDragon) {
+              // the dragon swallows the ball: a puff of sparks from its mouth, nothing ringed around it
+              this.particles.burst(p, this.col.set('#ff8a2a'), 26, 18, 0.5, 0.6, 0.5, 30);
+              break;
+            }
             for (let i = 0; i < 40; i++) {
               const a = Math.random() * Math.PI * 2, r = 5 + Math.random() * 3;
               const s = tp(e.x + Math.cos(a) * r, e.y + Math.sin(a) * r, 0.6);
               this.particles.emit(s, this.v.copy(p).sub(s).multiplyScalar(2.2), color, 0.5, 0.7, 0, 0);
             }
-            this.flashAt(p, color, 90);
+            if (!onDragon) this.flashAt(p, color, 90);
             break;
           case 'jackpot':
             this.particles.burst(p, color, 80, 70, 1.0, 0.7, 0.7);
             this.particles.burst(p, new THREE.Color(1, 0.9, 0.5), 36, 50, 0.9, 0.6, 0.8);
-            this.rings.spawn(tp(e.x, e.y, 0.2), color, 25, 1.0);
-            this.rings.spawn(tp(e.x, e.y, 0.2), new THREE.Color(1, 1, 1), 14, 0.7);
-            this.flashAt(p, color, 300);
+            if (!onDragon) this.rings.spawn(tp(e.x, e.y, 0.2), color, 25, 1.0);
+            if (!onDragon) this.rings.spawn(tp(e.x, e.y, 0.2), new THREE.Color(1, 1, 1), 14, 0.7);
+            if (!onDragon) this.flashAt(p, color, 300);
             this.kick(1.3);
             this.flash = 0.18;
             this.flashColor.copy(color);
@@ -2602,15 +2609,15 @@ export class TableView {
             break;
           case 'ramp':
             this.particles.burst(p, color, 50, 40, 0.8, 0.8, 0.7);
-            this.rings.spawn(tp(e.x, e.y, 0.2), color, 9, 0.6);
-            this.flashAt(p, color, 120);
+            if (!onDragon) this.rings.spawn(tp(e.x, e.y, 0.2), color, 9, 0.6);
+            if (!onDragon) this.flashAt(p, color, 120);
             this.kick(0.6);
             break;
           case 'launch':
             this.particles.burst(tp(e.x, e.y, 1), color.set(this.theme.primary), Math.round(20 * pw) + 6, 30, 0.5, 0.6, 0.6);
             break;
           case 'shockwave':
-            this.rings.spawn(tp(e.x, e.y, 0.2), color, 12, 0.7);
+            if (!onDragon) this.rings.spawn(tp(e.x, e.y, 0.2), color, 12, 0.7);
             this.particles.burst(p, color, 30, 36, 0.6, 0.6, 0.4);
             this.kick(0.6);
             break;
@@ -2619,7 +2626,7 @@ export class TableView {
             const k = Math.min(3.5, pw);
             this.particles.burst(p, color, Math.round(60 * k), 80 + 15 * k, 0.9 + 0.1 * k, 0.6, 0.8, 20);
             this.particles.burst(p, new THREE.Color(1, 0.85, 0.3), Math.round(30 * k), 70, 1.0, 0.5, 0.9, 20);
-            for (let i = 0; i < Math.round(k); i++) this.rings.spawn(tp(e.x, e.y, 0.2), (i % 2 ? new THREE.Color(1, 0.85, 0.3) : color.clone()).multiplyScalar(0.5), 26 + i * 12, 0.9 + i * 0.25);
+            for (let i = 0; i < Math.round(k); i++) if (!onDragon) this.rings.spawn(tp(e.x, e.y, 0.2), (i % 2 ? new THREE.Color(1, 0.85, 0.3) : color.clone()).multiplyScalar(0.5), 26 + i * 12, 0.9 + i * 0.25);
             if (k > 2) {
               // fireworks across the table for senior ranks
               for (const [fx, fy] of [[10, 80], [40, 80], [12, 35], [38, 35], [25, 95]] as [number, number][])
@@ -2643,7 +2650,10 @@ export class TableView {
       case 'score':
         if (e.amount >= 25_000 || e.label) {
           const big = e.amount >= 500_000;
-          this.popups.spawn(tp(e.x, e.y, 2), e.label ? `${e.label} ${e.amount.toLocaleString('en-US')}` : `+${e.amount.toLocaleString('en-US')}`, big ? '#ffcf3a' : this.theme.primary, big);
+          // on the ember table nothing is written over the dragon: its score pops up just below its chin
+          let py = e.y;
+          if (this.dragon && Math.hypot(e.x - dragonArtCentre()[0], e.y - dragonArtCentre()[1]) < DRAGON_ART.h * 0.55) py = dragonArtCentre()[1] - DRAGON_ART.h * 0.5 - 4;
+          this.popups.spawn(tp(e.x, py, 2), e.label ? `${e.label} ${e.amount.toLocaleString('en-US')}` : `+${e.amount.toLocaleString('en-US')}`, big ? '#ffcf3a' : this.theme.primary, big);
         }
         break;
       case 'shake':
