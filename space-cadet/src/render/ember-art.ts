@@ -394,8 +394,8 @@ export function drawEmberPlayfield(theme: Theme, res: number): HTMLCanvasElement
   // only a few big words, so they read on a phone
   void RANK_NAMES; void RANK_Y; void MISSION_TARGETS; void SPINNER;
   text('SHOOT AGAIN', 25, 17.4, 1.0, FLAME, 0, 'center', 700);
-  text(TEXT.rampL, RAMPS[0].pts[0].x + 0.2, RAMPS[0].pts[0].y - 11.4, 1.15, '#ffb35a', 0.05);
-  text(TEXT.rampR, RAMPS[1].pts[0].x - 0.6, RAMPS[1].pts[0].y - 10.0, 1.15, GOLD, -0.02);
+  text(TEXT.rampL, RAMPS[0].pts[0].x + 2.4, RAMPS[0].pts[0].y - 11.4, 1.05, '#ffb35a', 0);
+  text(TEXT.rampR, RAMPS[1].pts[0].x - 2.2, RAMPS[1].pts[0].y - 10.0, 1.05, GOLD, 0);
   // A-S-H skill-shot letters above the lanes, on dark discs ringed in gold
   const lt = currentTable.lanes?.letters ?? '';
   LANE_X.forEach((x, i) => {

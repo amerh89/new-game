@@ -2407,7 +2407,7 @@ export class TableView {
       const lit = rampLit(lane.id);
       lane.tex.offset.x -= rdt * (game.multiball ? 2.4 : lit ? 1.6 : 0.4);
       // unlit: barely there; lit: bright pulsing chevrons; a shot flashes the whole lane
-      const k = currentTable.id === 'ember' ? (lit ? 0.45 + 0.35 * pulse : 0) : lit ? 1.5 + 1.1 * pulse : 0.12;
+      const k = currentTable.id === 'ember' ? (lit ? 0.2 + 0.2 * pulse : 0) : lit ? 1.5 + 1.1 * pulse : 0.12;
       lane.mat.color.copy(this.rampColors[lane.id === 'rampL' ? 0 : 1]).multiplyScalar(k + game.rampFlash[lane.id] * 3);
     }
     // neon floor lights: LED strips and street pulses run along; rings breathe
