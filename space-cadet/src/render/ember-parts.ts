@@ -338,7 +338,7 @@ export function buildTower(x: number, y: number, disposables: { dispose(): void 
   const group = new THREE.Group();
   tp(x, y, 0, group.position);
   const stoneTex = emberTexture('castle', [3, 3]);
-  const stone = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xd8cec4, roughness: 0.85, metalness: 0, emissive: new THREE.Color(0xffffff), emissiveMap: stoneTex, emissiveIntensity: 0.35 });
+  const stone = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0xd8cec4, roughness: 0.85, metalness: 0, emissive: new THREE.Color(0xffffff), emissiveMap: stoneTex, emissiveIntensity: 0.8 });
   const darkStone = new THREE.MeshStandardMaterial({ map: stoneTex, color: 0x7a706a, roughness: 0.9 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xd9a84e, metalness: 1, roughness: 0.28 });
   disposables.push(stone, darkStone, gold);

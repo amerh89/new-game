@@ -23,7 +23,7 @@ npm start          # serve the production build
 
 A 2D physics debug view is at [http://localhost:3000/debug](http://localhost:3000/debug) while the dev server is running. `Z` / `←` and `/` / `→` move the flippers. Hold Space to charge the plunger and release to launch. Add `?static` to draw the table once and stop.
 
-These query flags still work on the game itself: `?q=low|medium|high|ultra`, `?cam=classic|modern`, `?play=classic|campaign|endless|daily`, `?table=galactic|abyss|neon|clockwork`.
+These query flags still work on the game itself: `?q=low|medium|high|ultra`, `?cam=classic|modern`, `?play=classic|campaign|endless|daily`, `?table=galactic|abyss|neon|ember` (and the hidden `clockwork`).
 
 ## Deploy
 
@@ -95,7 +95,22 @@ Tables are defined in `src/table/tables.ts`; `selectTable()` in `src/table/layou
 
 The artwork is in `src/render/neon-art.ts`. Run the autopilot on it with `TABLE=neon npx tsx scripts/autoplay.ts 8`.
 
-## Fourth table: Clockwork Chronicles
+## Fourth table: Ember Throne
+
+**Ember Throne: The Dragon's Hoard** is the fourth table in the picker. It is built from the painted layout Amer picked: black volcanic rock split by glowing lava, a red dragon coiled on a mountain of gold, a stone ramp shaped like its tail, a gold wire ramp up to a castle tower, dragon-egg bumpers and a wall of shields.
+
+- **Dragon's Mouth:** the scoop under the dragon's head starts quests (missions). The dragon itself is a bash toy: every hit counts, and its four corners carry the G-O-L-D targets.
+- **Castle Tower:** the Tower Rail (right ramp) drops the ball into the tower, which locks balls and gives the super jackpot.
+- **Dragon Tail:** the stone ramp on the left curls round and comes back down to the left inlane.
+- **Dragon eggs:** three pop bumpers in a nest of embers at the top left.
+- **F-I-R-E shields:** four drop targets against the right wall, with a roof above them so balls coming down the right side roll off.
+- **A-S-H lanes:** three skill-shot lanes across the top.
+
+Its rock, gold, scale, egg, stone, castle and backglass pictures were painted with Amer's Grok connection and live in `public/textures/ember_*.jpg`; the art code is `src/render/ember-art.ts` (playfield) and `src/render/ember-parts.ts` (the dragon, tower and eggs). New table options: `stoneRamps`, and `wireRamps` can now name just one ramp. Run the autopilot with `TABLE=ember`.
+
+Clockwork Chronicles (below) is still in the code and opens with `?table=clockwork`, but it is no longer offered in the picker.
+
+## Clockwork Chronicles (hidden)
 
 **Clockwork Chronicles: The Chrono Engine** replaces Hyperdrive as the fourth table. It is built from Amer's own steampunk layout drawing: a deep blue blueprint with brass, copper and dark wood, gears in the corners and dashed shot-flow arrows.
 

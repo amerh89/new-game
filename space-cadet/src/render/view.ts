@@ -435,7 +435,7 @@ export class TableView {
       envMapIntensity: 0.35,
       // the artwork glows a little by itself, like a playfield lit from all around,
       // so the dark themes don't sink into black away from the lights
-      emissive: new THREE.Color(0xffffff), emissiveMap: map, emissiveIntensity: currentTable.id === 'neon' ? NEON_PLAYFIELD_GLOW : currentTable.id === 'clockwork' ? PLAYFIELD_GLOW * 1.45 : currentTable.id === 'ember' ? PLAYFIELD_GLOW * 1.55 : PLAYFIELD_GLOW,
+      emissive: new THREE.Color(0xffffff), emissiveMap: map, emissiveIntensity: currentTable.id === 'neon' ? NEON_PLAYFIELD_GLOW : currentTable.id === 'clockwork' ? PLAYFIELD_GLOW * 1.45 : currentTable.id === 'ember' ? PLAYFIELD_GLOW * 1.7 : PLAYFIELD_GLOW,
     });
     const pf = new THREE.Mesh(geo, this.playfieldMat);
     pf.receiveShadow = true;

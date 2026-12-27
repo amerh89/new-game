@@ -154,7 +154,7 @@ export function drawEmberPlayfield(theme: Theme, res: number): HTMLCanvasElement
     // warm the black rock a little, as if lit by the lava all around
     g.save();
     g.globalCompositeOperation = 'lighter';
-    g.fillStyle = 'rgba(70,26,10,0.32)';
+    g.fillStyle = 'rgba(80,30,12,0.42)';
     g.fillRect(0, 0, W, H);
     g.restore();
   } else {
