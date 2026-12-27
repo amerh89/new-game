@@ -68,7 +68,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
   const body = new THREE.MeshPhysicalMaterial({
     map: scales, color: 0xffffff, roughness: 0.42, metalness: 0.05, clearcoat: 0.5, clearcoatRoughness: 0.3,
     // the scales glow a little by themselves, so the dragon reads in the dark cave
-    emissive: new THREE.Color(0xffffff), emissiveMap: scales, emissiveIntensity: 0.95, envMapIntensity: 0.9,
+    emissive: new THREE.Color(0xffffff), emissiveMap: scales, emissiveIntensity: 1.05, envMapIntensity: 0.9,
   });
   const headScales = emberTexture('scales', [2, 2]);
   const headMat = body.clone();
@@ -82,7 +82,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
   // ---- the gold: a mound of coins with gems on it ----
   const goldTex = emberTexture('gold', [3, 2]);
   const goldMat = new THREE.MeshStandardMaterial({
-    map: goldTex, color: 0xffffff, metalness: 0.6, roughness: 0.3, emissive: new THREE.Color(0xffffff), emissiveMap: goldTex, emissiveIntensity: 1.0,
+    map: goldTex, color: 0xffffff, metalness: 0.25, roughness: 0.35, emissive: new THREE.Color(0xffffff), emissiveMap: goldTex, emissiveIntensity: 1.5,
   });
   disposables.push(goldMat);
   const mound = new THREE.Mesh(
@@ -146,7 +146,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
     coilPts.push(tp(x + Math.cos(a) * 3.55, y + Math.sin(a) * 3.55, 0.35));
   }
   const coil = new THREE.CatmullRomCurve3(coilPts);
-  const bodyMesh = new THREE.Mesh(taperedTube(coil, 120, 14, (u) => 0.82 * (1 - u) ** 0.8 + 0.12), body);
+  const bodyMesh = new THREE.Mesh(taperedTube(coil, 120, 14, (u) => 0.72 * (1 - u) ** 0.8 + 0.12), body);
   bodyMesh.castShadow = true;
   group.add(bodyMesh);
   // spikes down the back, gold-tipped
@@ -156,7 +156,7 @@ export function buildDragon(x: number, y: number, mouth: { x: number; y: number 
     for (let k = 1; k < 24; k++) {
       const u = k / 26;
       const p = coil.getPointAt(u);
-      const r = 0.82 * (1 - u) ** 0.8 + 0.12;
+      const r = 0.72 * (1 - u) ** 0.8 + 0.12;
       const sp = new THREE.Mesh(spikeGeo, k % 3 ? horn : hornTip);
       sp.position.copy(p).add(new THREE.Vector3(0, r * 0.85, 0));
       sp.scale.setScalar(0.5 + (1 - u) * 0.9);
