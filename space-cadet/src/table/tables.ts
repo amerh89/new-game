@@ -6,7 +6,7 @@
  * mission wording and artwork.
  */
 
-export type TableId = 'galactic' | 'abyss' | 'neon' | 'hyperdrive';
+export type TableId = 'galactic' | 'abyss' | 'neon' | 'clockwork' | 'ember';
 
 export interface TableText {
   /** big title on the menus and HUD */
@@ -86,6 +86,47 @@ export interface TableSpec {
    * become round lenses big enough to carry a letter.
    */
   bankLetters?: { standups: string; drops: string };
+  /** the top rollover lanes: their centres across the table (3 if not given) and a letter on each light */
+  lanes?: { x: number[]; letters?: string };
+  /** how far up the left orbit the spinner sits (60 if not given) */
+  spinnerY?: number;
+  /** a small upper flipper, worked by the left flipper button */
+  miniFlipper?: { px: number; py: number; rest: number; up: number; len: number };
+  /** this table's own ramp routes (h = height above the playfield); the shared routes otherwise */
+  rampRoutes?: { rampL: { x: number; y: number; h: number }[]; rampR: { x: number; y: number; h: number }[] };
+  /** a ramp that drops its ball straight into the portal or the scoop at its end, instead of onto an inlane */
+  rampFeeds?: { rampL?: 'portal' | 'scoop'; rampR?: 'portal' | 'scoop' };
+  /** draw the ramps as open wire rails instead of solid ramps (true = both, or name the ones that are) */
+  wireRamps?: boolean | ('rampL' | 'rampR')[];
+  /** draw these ramps as solid stone (floor, walls and pillars) instead of clear plastic */
+  stoneRamps?: ('rampL' | 'rampR')[];
+  /**
+   * A second hole that locks balls for multiball and gives the super jackpot.
+   * The main hole then starts missions and gives its awards, but no longer locks.
+   */
+  portal?: { x: number; y: number; r: number; ejectDeg: number; name: string };
+  /** centre and radius of the ring of mission lights, if not around the hole */
+  ringAt?: { x: number; y: number; r: number };
+  /** place each standup by hand: centre and the direction its face points (radians) */
+  standupsAt?: { x: number; y: number; face: number }[];
+  /** place the two mission-select targets by hand, like standupsAt */
+  missionTargetsAt?: { x: number; y: number; face: number }[];
+  /** the drop-target bank faces right, toward the middle (it faces left otherwise) */
+  dropsFaceRight?: boolean;
+  /** a big round toy in the middle that counts as the satellite target on every hit */
+  bashToy?: { x: number; y: number; r: number };
+  /** a captive ball at the bottom of a short lane: hitting it scores and builds toward lighting the lock */
+  captive?: { x: number; y: number; name: string };
+  /** how far a ramp entrance's mouth flares out on each side (1.3 if not given) */
+  pocketFlare?: number;
+  /** give the ramp entrances a peaked back so a ball cannot rest on top of them */
+  pocketRoof?: boolean;
+  /** extra short rails (polylines) that stop balls coming to rest between parts */
+  caps?: [number, number][][];
+  /** move some playfield lights: light id -> [x, y, rotation] */
+  insertAt?: Record<string, [number, number, number?]>;
+  /** lights this table leaves out, by id; an id ending in * leaves out every light that starts with it */
+  hideInserts?: string[];
   /** a short row of lights beside the right-hand bumper pair, and its arrow */
   belt: { from: [number, number]; to: [number, number]; arrow: [number, number, number] };
   colors: {
@@ -409,132 +450,386 @@ const NEON: TableSpec = {
 };
 
 /**
- * HYPERDRIVE: a sci-fi space odyssey drawn like a glowing ship blueprint. Built
- * from a Hyperdrive layout drawing: the triple pop bumpers sit at the top, the
- * Core Lock (missions, locks, jackpots) is up the middle on the left, the
- * Hyper-Core Reactor target sits in the centre of the playfield, the Black Hole
- * mystery scoop is left of centre, W-A-R-P targets line the left wall and the
- * F-U-E-L drop targets line the right.
+ * CLOCKWORK CHRONICLES: THE CHRONO ENGINE. A steampunk table drawn from Amer's
+ * own layout: brass, copper and gears on a deep blue blueprint. H-O-U-R lanes
+ * at the top, the Time Portal lock top right, the Steam Valve scoop top left
+ * with the upper mini-flipper under it, two crossing wire ramps, three gear
+ * pop bumpers, T-I-M-E drop targets, the Alchemist scoop that starts modes,
+ * the Chrono Engine bash toy in the middle with four GEAR CHARGE targets
+ * around it, and the Time Crystal captive ball on the right.
  */
-const HYPERDRIVE: TableSpec = {
-  id: 'hyperdrive',
+const CLOCKWORK: TableSpec = {
+  id: 'clockwork',
   text: {
-    title: 'HYPERDRIVE',
-    subtitle: 'SCI-FI SPACE ODYSSEY',
-    blurb: 'Fuel the warp drive and overload the Hyper-Core.',
-    hole: 'CORE LOCK',
-    rampL: 'WARP RAMP',
-    rampR: 'HYPERLANE',
-    dropBank: 'F-U-E-L',
-    standupBank: 'W-A-R-P',
-    satellite: 'REACTOR',
-    orbit: 'ORBIT',
-    orbitSub: 'OUTER ORBIT',
-    lanes: 'A-B-C LANES',
-    bumpers: 'POP BUMPERS',
-    endless: 'ENDLESS VOYAGE',
-    allDone: 'THE GALAXY IS YOURS · ELITE FLIGHTS UNLOCKED',
-    gravity: 'GRAVITY SURGE',
-    voiceWelcome: 'Welcome aboard, recruit. Engage the hyperdrive.',
-    voiceEndless: 'Endless voyage. Keep flying as long as you can.',
-    voiceGravity: 'Warning. Gravity surge.',
-    voiceMissionDone: 'Flight complete. Outstanding work, pilot.',
-    voiceGameOverTop: 'Game over, Warp Legend. The stars salute you.',
-    frenzy: 'OVERDRIVE',
-    frenzySub: 'BUMPERS 5X · SHOOT THE CORE LOCK FOR THE POT',
-    voiceFrenzy: 'Overdrive! Light up the bumpers.',
+    title: 'CLOCKWORK',
+    subtitle: 'CHRONICLES · THE CHRONO ENGINE',
+    blurb: 'Wind the gears, lock the Time Portal, start the Chrono Engine.',
+    hole: 'ALCHEMIST',
+    rampL: 'CROSSOVER',
+    rampR: 'FLYOVER',
+    dropBank: 'T-I-M-E',
+    standupBank: 'GEAR CHARGE',
+    satellite: 'CHRONO ENGINE',
+    orbit: 'CHRONO ORBIT',
+    orbitSub: 'OUTER LOOP',
+    lanes: 'H-O-U-R LANES',
+    bumpers: 'GEAR BUMPERS',
+    endless: 'ENDLESS HOUR',
+    allDone: 'TIME IS YOURS · MASTER MODES UNLOCKED',
+    gravity: 'THE CLOCK SPEEDS UP',
+    voiceWelcome: 'Welcome, apprentice. Wind up the Chrono Engine.',
+    voiceEndless: 'Endless hour. Keep the clock running as long as you can.',
+    voiceGravity: 'Warning. The clock speeds up.',
+    voiceMissionDone: 'Mode complete. Fine work, clockmaker.',
+    voiceGameOverTop: 'Game over, Master of Time. The clock tower salutes you.',
+    frenzy: 'STEAM OVERDRIVE',
+    frenzySub: 'BUMPERS 5X · SHOOT THE ALCHEMIST FOR THE POT',
+    voiceFrenzy: 'Steam overdrive! Light up the gears.',
   },
-  palette: { primary: '#29e3ff', secondary: '#ff4fd8', accent: '#ff9a2e', ambient: '#071a36' },
+  palette: { primary: '#ffb347', secondary: '#e8743b', accent: '#ffcf6b', ambient: '#0b1a2c' },
   ramps: {
-    rampL: { name: 'WARP RAMP', color: '#ff4fd8' },
-    rampR: { name: 'HYPERLANE', color: '#29e3ff', tube: [4, 8] },
+    rampL: { name: 'CROSSOVER', color: '#e8743b' },
+    rampR: { name: 'FLYOVER', color: '#ffcf6b', tube: [0, 0] },
   },
   bumpers: [
-    // the triple reactor pop bumpers at the top
-    { id: 'bumper0', x: 21.5, y: 80.5, r: 2.6 },
-    { id: 'bumper1', x: 27.5, y: 85.2, r: 2.6 },
-    { id: 'bumper2', x: 32.3, y: 79.2, r: 2.6 },
-    // two small thruster bumpers on the right, where the layout drawing has its
-    // wire return rails: they keep the ball busy coming down the right side
-    { id: 'bumper3', x: 42.0, y: 61, r: 2.2 },
-    { id: 'bumper4', x: 43.4, y: 71.5, r: 2.2 },
+    // spaced so a ball can always roll out from between them
+    { id: 'bumper0', x: 34, y: 78, r: 2.2 },
+    { id: 'bumper1', x: 42.6, y: 78.4, r: 2.2 },
+    { id: 'bumper2', x: 38, y: 84.8, r: 2.2 },
   ],
-  hole: { x: 20.5, y: 69, r: 1.75, ringR: 6, ejectDeg: -72 },
-  missionTarget: { dx: 5.0, dy: 5.6 },
-  standupYs: [52.5, 57, 61.5, 66],
-  satelliteY: 66,
-  satelliteAt: { x: 29.5, y: 55 },
-  scoop: { x: 17.8, y: 58.3, r: 1.6, ejectDeg: -60, name: 'BLACK HOLE' },
-  dropA: [47.4, 37.5],
-  dropB: [45.6, 49.5],
+  // the Alchemist scoop, low on the left: starts modes (missions)
+  hole: { x: 8.4, y: 46.4, r: 1.75, ringR: 6, ejectDeg: -108 },
+  missionTarget: { dx: 6.2, dy: 0 },
+  standupYs: [54, 54, 63, 63],
+  satelliteY: 58.5,
+  bashToy: { x: 26.5, y: 58.5, r: 3.8 },
+  // four GEAR CHARGE targets on the engine's corners, read G-E (top) and A-R (bottom)
+  standupsAt: [
+    { x: 23.18, y: 61.82, face: (3 * Math.PI) / 4 },
+    { x: 29.82, y: 61.82, face: Math.PI / 4 },
+    { x: 23.18, y: 55.18, face: (5 * Math.PI) / 4 },
+    { x: 29.82, y: 55.18, face: (7 * Math.PI) / 4 },
+  ],
+  missionTargetsAt: [
+    { x: 21.80, y: 58.5, face: Math.PI },
+    { x: 31.20, y: 58.5, face: 0 },
+  ],
+  ringAt: { x: 26.5, y: 58.5, r: 7.3 },
+  scoop: { x: 8.6, y: 88.6, r: 1.6, ejectDeg: -28, name: 'STEAM VALVE' },
+  portal: { x: 40, y: 92, r: 1.75, ejectDeg: -120, name: 'TIME PORTAL' },
+  miniFlipper: { px: 12.6, py: 86, rest: -0.5, up: 0.45, len: 5.6 },
+  lanes: { x: [17.4, 21.8, 26.2, 30.6], letters: 'HOUR' },
+  spinnerY: 68,
+  captive: { x: 44.6, y: 61, name: 'TIME CRYSTAL' },
+  dropA: [6.9, 50],
+  dropB: [8.4, 59.2],
   dropCount: 4,
-  // W-A-R-P reads up the left wall; F-U-E-L reads down the right bank
-  bankLetters: { standups: 'WARP', drops: 'LEUF' },
-  belt: { from: [38.6, 56.5], to: [41.0, 75.0], arrow: [39.7, 52.6, -0.3] },
+  dropsFaceRight: true,
+  // T-I-M-E reads down the bank, so the lowest target carries the E
+  bankLetters: { standups: 'GEAR', drops: 'EMIT' },
+  wireRamps: true,
+  pocketFlare: 0.4,
+  pocketRoof: true,
+  caps: [
+    // over the top of the T-I-M-E bank, so a ball rolls off it instead of resting against the orbit wall
+    [[5.35, 62.4], [8.95, 59.55]],
+    // a peaked crown on top of the Chrono Engine
+    [[24.0, 62.8], [26.5, 64.9], [29.0, 62.8]],
+    // a roof on the captive ball's lane, sloping away from the right wall
+    [[49.2, 68.4], [42.2, 66.9]],
+  ],
+  rampFeeds: { rampL: 'portal', rampR: 'scoop' },
+  rampRoutes: {
+    // Chrono Crossover: from the left of the engine, up across the middle to the Time Portal
+    rampL: [
+      { x: 15.15, y: 60.5, h: 0 },
+      { x: 15.8, y: 65.5, h: 1.6 },
+      { x: 17.9, y: 70.2, h: 3.0 },
+      { x: 21.4, y: 74.6, h: 4.3 },
+      { x: 25.6, y: 78.6, h: 5.3 },
+      { x: 29.9, y: 82.4, h: 6.0 },
+      { x: 34, y: 86, h: 6.2 },
+      { x: 37.4, y: 89.2, h: 5.4 },
+      { x: 39.6, y: 91.6, h: 4.2 },
+    ],
+    // Gear-Train Flyover: from the right of the engine, up over the crossover to the Steam Valve
+    rampR: [
+      { x: 38.4, y: 50, h: 0 },
+      { x: 38.6, y: 55.5, h: 1.8 },
+      { x: 37.6, y: 61, h: 3.6 },
+      { x: 34.9, y: 65.6, h: 5.4 },
+      { x: 30.4, y: 69.6, h: 7.2 },
+      { x: 25.2, y: 73.6, h: 8.6 },
+      { x: 20, y: 77.2, h: 9.2 },
+      { x: 15.2, y: 79.8, h: 8.8 },
+      { x: 11.2, y: 82.2, h: 7.8 },
+      { x: 8.6, y: 85.4, h: 6.4 },
+    ],
+  },
+  insertAt: {
+    arrowRampL: [15.2, 53.4, -0.02],
+    arrowRampR: [38.3, 43.4, 0],
+    arrowHole: [13.2, 41.6, 0.6],
+    extraBall: [18.9, 51.0],
+    jackpot: [33.2, 50.2],
+    lock0: [43.4, 92.6],
+    lock1: [42.8, 89.6],
+  },
+  belt: { from: [45.4, 58.5], to: [45.9, 76], arrow: [44.2, 56.2, -0.1] },
   colors: {
-    ranks: ['#29e3ff', '#ff4fd8', '#ffcf3a'],
-    mission: '#ff9a2e',
-    orbit: '#29e3ff',
-    lock: '#7df9ff',
+    ranks: ['#ffcf6b', '#e8743b', '#7fd8ff'],
+    mission: '#ffb347',
+    orbit: '#7fd8ff',
+    lock: '#ffd27a',
     gold: '#ffcf3a',
-    jackpot: '#ff4fd8',
-    belt: '#ff9a2e',
-    lane: '#ffb347',
-    danger: '#ff3b5c',
-    drop: '#ff9a2e',
-    standup: '#ffd166',
-    satellite: '#5ff4ff',
-    ringA: '#29e3ff',
-    ringB: '#ff9a2e',
-    holeGlow: '#2bd9ff',
+    jackpot: '#ff8a3d',
+    belt: '#ffb347',
+    lane: '#ffd27a',
+    danger: '#ff4b3a',
+    drop: '#f3e6c8',
+    standup: '#ffb347',
+    satellite: '#ffd27a',
+    ringA: '#ffb347',
+    ringB: '#7fd8ff',
+    holeGlow: '#ff9a3d',
   },
   ranks: [
-    'Recruit', 'Pilot', 'Navigator', 'Flight Lead', 'Squadron Leader',
-    'Wing Commander', 'Star Captain', 'Fleet Captain', 'Warp Legend',
+    'Apprentice', 'Tinker', 'Cogwright', 'Machinist', 'Engineer',
+    'Clockmaker', 'Horologist', 'Chronomancer', 'Master of Time',
   ],
   missions: {
     launch: {
-      name: 'Ignition', brief: 'Hit the pop bumpers 6 times.',
-      voice: 'Ignition. Warm up the reactors.', labels: ['Bumper hits'],
+      name: 'Wind Up', brief: 'Hit the gear bumpers 6 times.',
+      voice: 'Wind up. Get those gears turning.', labels: ['Gear hits'],
     },
     targets: {
-      name: 'Target Lock', brief: 'Hit any 3 targets.',
-      voice: 'Target lock. Hit three targets.', labels: ['Targets'],
+      name: 'Gear Check', brief: 'Hit any 3 targets.',
+      voice: 'Gear check. Hit three targets.', labels: ['Targets'],
     },
     asteroids: {
-      name: 'Refuel', brief: 'Knock down 3 F-U-E-L targets.',
-      voice: 'Refuel. Knock down the fuel cells.', labels: ['Fuel cells'],
+      name: 'Set the Time', brief: 'Knock down 3 T-I-M-E targets.',
+      voice: 'Set the time. Knock down the time targets.', labels: ['T-I-M-E targets'],
     },
     satellite: {
-      name: 'Orbit Run', brief: 'Make an orbit or 12 spinner spins, then hit the reactor.',
-      voice: 'Orbit run. Sweep the orbit, then hit the reactor.', labels: ['Spins', 'Reactor'],
+      name: 'Chrono Orbit', brief: 'Make an orbit or 12 spinner spins, then bash the Chrono Engine.',
+      voice: 'Chrono orbit. Loop the orbit, then bash the engine.', labels: ['Spins', 'Chrono Engine'],
     },
     aliens: {
-      name: 'Pirate Raid', brief: 'Hit the pop bumpers 15 times.',
-      voice: 'Space pirates incoming. Fight them off.', labels: ['Bumper hits'],
+      name: 'Overclock', brief: 'Hit the gear bumpers 15 times.',
+      voice: 'Overclock. Spin those gears faster.', labels: ['Gear hits'],
     },
     hyperspace: {
-      name: 'Warp Jump', brief: 'Make 2 ramp shots.',
-      voice: 'Warp jump. Make two ramp shots.', labels: ['Ramp shots'],
+      name: 'Rail Run', brief: 'Make 2 ramp shots.',
+      voice: 'Rail run. Make two ramp shots.', labels: ['Ramp shots'],
     },
     blackhole: {
-      name: 'Core Dive', brief: 'Shoot the core lock twice.',
-      voice: 'Core dive. Shoot the core lock twice.', labels: ['Core shots'],
+      name: 'Alchemy', brief: 'Shoot the Alchemist twice.',
+      voice: 'Alchemy. Shoot the alchemist twice.', labels: ['Alchemist shots'],
     },
     warfare: {
-      name: 'Dogfight', brief: 'Two-ball fight: 3 ramps and 15 bumpers.',
-      voice: 'Dogfight. Two ships, all guns.', labels: ['Ramp shots', 'Bumper hits'],
+      name: 'Clock Tower Clash', brief: 'Two-ball fight: 3 ramps and 15 bumpers.',
+      voice: 'Clock tower clash. Two balls, all gears.', labels: ['Ramp shots', 'Gear hits'],
     },
     final: {
-      name: 'Hyperdrive', brief: 'Three-ball finale: both ramps, F-U-E-L and the core lock.',
-      voice: 'Engage the hyperdrive. This is the big one.', labels: ['Warp ramp', 'Hyperlane', 'F-U-E-L', 'Core lock'],
+      name: 'The Chrono Engine', brief: 'Three-ball finale: both ramps, T-I-M-E and the Alchemist.',
+      voice: 'Start the Chrono Engine. This is the big one.', labels: ['Crossover', 'Flyover', 'T-I-M-E', 'Alchemist'],
     },
   },
 };
 
-export const TABLES: Record<TableId, TableSpec> = { galactic: GALACTIC, abyss: ABYSS, neon: NEON, hyperdrive: HYPERDRIVE };
-export const TABLE_IDS: TableId[] = ['galactic', 'abyss', 'neon', 'hyperdrive'];
+/**
+ * EMBER THRONE: THE DRAGON'S HOARD. Drawn from the painted layout Amer picked on
+ * Dec 27: a red dragon coiled on a mountain of gold in the middle, its open mouth
+ * a scoop; a stone ramp shaped like its tail; a gold wire ramp up to a castle
+ * tower that locks balls; dragon-egg bumpers in a nest at the top left; a wall of
+ * F-I-R-E shields on the right; three A-S-H lanes across the top.
+ */
+const EMBER: TableSpec = {
+  id: 'ember',
+  text: {
+    title: 'EMBER THRONE',
+    subtitle: "THE DRAGON'S HOARD",
+    blurb: 'Feed the dragon, storm the castle tower, claim the gold.',
+    hole: "DRAGON'S MOUTH",
+    rampL: 'DRAGON TAIL',
+    rampR: 'TOWER RAIL',
+    dropBank: 'F-I-R-E SHIELDS',
+    standupBank: 'G-O-L-D',
+    satellite: 'THE DRAGON',
+    orbit: 'SKY ORBIT',
+    orbitSub: 'OUTER LOOP',
+    lanes: 'A-S-H LANES',
+    bumpers: 'DRAGON EGGS',
+    endless: 'ENDLESS FLAME',
+    allDone: 'THE HOARD IS YOURS · LEGEND QUESTS UNLOCKED',
+    gravity: 'THE DRAGON STIRS',
+    voiceWelcome: 'Welcome, squire. The dragon is waiting.',
+    voiceEndless: 'Endless flame. Hold the throne as long as you can.',
+    voiceGravity: 'Warning. The dragon stirs.',
+    voiceMissionDone: 'Quest complete. Well fought, knight.',
+    voiceGameOverTop: 'Game over, Dragon Lord. The throne is yours.',
+    frenzy: 'DRAGONFIRE',
+    frenzySub: 'EGGS 5X · FEED THE DRAGON FOR THE POT',
+    voiceFrenzy: 'Dragonfire! Smash those eggs.',
+  },
+  palette: { primary: '#ff7a2e', secondary: '#ff3b1f', accent: '#ffcf5a', ambient: '#1c0905' },
+  ramps: {
+    rampL: { name: 'DRAGON TAIL', color: '#ff8a3a' },
+    rampR: { name: 'TOWER RAIL', color: '#ffd35a', tube: [0, 0] },
+  },
+  bumpers: [
+    // three dragon eggs in a nest at the top left, spaced so a ball always rolls out
+    { id: 'bumper0', x: 11.4, y: 87.2, r: 2.2 },
+    { id: 'bumper1', x: 19.2, y: 87.6, r: 2.2 },
+    { id: 'bumper2', x: 15.9, y: 81.0, r: 2.2 },
+  ],
+  // the dragon's open mouth, right under its head: starts quests (missions)
+  hole: { x: 26.5, y: 52.6, r: 1.75, ringR: 6, ejectDeg: -100 },
+  missionTarget: { dx: 6.2, dy: 0 },
+  standupYs: [57.7, 57.7, 64.3, 64.3],
+  satelliteY: 61,
+  // the dragon coiled on its gold: every hit counts
+  bashToy: { x: 26.5, y: 61, r: 3.8 },
+  // four G-O-L-D targets on the hoard's corners, read G-O (top) and L-D (bottom)
+  standupsAt: [
+    { x: 23.18, y: 64.32, face: (3 * Math.PI) / 4 },
+    { x: 29.82, y: 64.32, face: Math.PI / 4 },
+    { x: 23.18, y: 57.68, face: (5 * Math.PI) / 4 },
+    { x: 29.82, y: 57.68, face: (7 * Math.PI) / 4 },
+  ],
+  missionTargetsAt: [
+    { x: 21.80, y: 61, face: Math.PI },
+    { x: 31.20, y: 61, face: 0 },
+  ],
+  ringAt: { x: 26.5, y: 61, r: 7.3 },
+  portal: { x: 40.8, y: 92.0, r: 1.75, ejectDeg: -115, name: 'CASTLE TOWER' },
+  lanes: { x: [23.4, 28.4, 33.4], letters: 'ASH' },
+  spinnerY: 66,
+  dropA: [47.25, 46.8],
+  dropB: [46.65, 56.6],
+  dropCount: 4,
+  // F-I-R-E reads down the bank, so the lowest shield carries the E
+  bankLetters: { standups: 'GOLD', drops: 'ERIF' },
+  wireRamps: ['rampR'],
+  stoneRamps: ['rampL'],
+  pocketFlare: 0.4,
+  pocketRoof: true,
+  caps: [
+    // a peaked crown on top of the dragon
+    [[24.0, 65.3], [26.5, 67.4], [29.0, 65.3]],
+    // a roof over the shield wall, so a ball coming down the right side rolls off it
+    [[49.2, 60.6], [44.4, 58.6]],
+  ],
+  rampFeeds: { rampR: 'portal' },
+  rampRoutes: {
+    // Dragon Tail: up from the left of the dragon, a curl at the top, then down the left side to the left inlane
+    rampL: [
+      { x: 12.5, y: 51.5, h: 0 },
+      { x: 12.3, y: 56.5, h: 1.6 },
+      { x: 12.0, y: 62.0, h: 3.0 },
+      { x: 11.2, y: 67.2, h: 4.2 },
+      { x: 9.6, y: 71.0, h: 5.0 },
+      { x: 7.6, y: 72.0, h: 5.4 },
+      { x: 6.3, y: 69.4, h: 5.5 },
+      { x: 6.1, y: 64.0, h: 5.2 },
+      { x: 6.3, y: 56, h: 4.4 },
+      { x: 6.5, y: 48, h: 3.4 },
+      { x: 6.6, y: 41, h: 2.7 },
+      { x: 6.55, y: 34.5, h: 2.0 },
+    ],
+    // Tower Rail: from the right of the dragon, straight up the right side to the castle tower
+    rampR: [
+      { x: 38.4, y: 50, h: 0 },
+      { x: 38.9, y: 55.5, h: 1.8 },
+      { x: 39.7, y: 61.5, h: 3.4 },
+      { x: 40.6, y: 67.5, h: 4.8 },
+      { x: 41.3, y: 73.5, h: 5.8 },
+      { x: 41.7, y: 79.5, h: 6.4 },
+      { x: 41.7, y: 84.5, h: 6.2 },
+      { x: 41.3, y: 88.4, h: 5.4 },
+      { x: 41.0, y: 90.6, h: 4.6 },
+    ],
+  },
+  // the dragon painting fills the middle and the floor art carries the look, so most small lights stay off
+  hideInserts: ['ring*', 'mission*', 'portalRing*', 'belt*', 'arrowBelt*', 'bonusX*', 'dropL*', 'satelliteL', 'arrowHole*', 'standupL*', 'extraBall', 'jackpot', 'rank*'],
+  insertAt: {
+    arrowRampL: [12.5, 44.6, 0],
+    arrowRampR: [38.3, 43.4, 0],
+    extraBall: [19.4, 51.2],
+    jackpot: [33.6, 51.2],
+    lock0: [44.4, 90.2],
+    lock1: [44.2, 87.0],
+    mult0: [22.2, 89.6],
+    mult1: [25.6, 89.6],
+    mult2: [29.0, 89.6],
+    mult3: [32.4, 89.6],
+  },
+  belt: { from: [45.0, 63.0], to: [45.6, 77.0], arrow: [44.8, 61.0, -0.05] },
+  colors: {
+    ranks: ['#ffcf5a', '#ff8a2e', '#ff3b2f'],
+    mission: '#ff8a2e',
+    orbit: '#ffd27a',
+    lock: '#ffd27a',
+    gold: '#ffcf3a',
+    jackpot: '#ff5a2e',
+    belt: '#ff9a3d',
+    lane: '#ffd27a',
+    danger: '#ff3b2f',
+    drop: '#ffe2a8',
+    standup: '#ffcf3a',
+    satellite: '#ff7a2e',
+    ringA: '#ff8a2e',
+    ringB: '#ffcf5a',
+    holeGlow: '#ff6a1a',
+  },
+  ranks: [
+    'Squire', 'Page', 'Footman', 'Archer', 'Knight',
+    'Captain', 'Champion', 'Dragon Rider', 'Dragon Lord',
+  ],
+  missions: {
+    launch: {
+      name: 'Hatchling', brief: 'Hit the dragon eggs 6 times.',
+      voice: 'Hatchling. Wake those eggs.', labels: ['Egg hits'],
+    },
+    targets: {
+      name: 'Gold Rush', brief: 'Hit any 3 targets.',
+      voice: 'Gold rush. Hit three targets.', labels: ['Targets'],
+    },
+    asteroids: {
+      name: 'Raise Shields', brief: 'Knock down 3 F-I-R-E shields.',
+      voice: 'Raise shields. Knock down the fire shields.', labels: ['F-I-R-E shields'],
+    },
+    satellite: {
+      name: 'Sky Orbit', brief: 'Make an orbit or 12 spinner spins, then strike the dragon.',
+      voice: 'Sky orbit. Loop the orbit, then strike the dragon.', labels: ['Spins', 'The dragon'],
+    },
+    aliens: {
+      name: 'Egg Storm', brief: 'Hit the dragon eggs 15 times.',
+      voice: 'Egg storm. Smash those eggs.', labels: ['Egg hits'],
+    },
+    hyperspace: {
+      name: 'Ramp Charge', brief: 'Make 2 ramp shots.',
+      voice: 'Ramp charge. Make two ramp shots.', labels: ['Ramp shots'],
+    },
+    blackhole: {
+      name: 'Feed the Dragon', brief: "Shoot the dragon's mouth twice.",
+      voice: "Feed the dragon. Shoot its mouth twice.", labels: ["Dragon's mouth"],
+    },
+    warfare: {
+      name: 'Siege of the Tower', brief: 'Two-ball fight: 3 ramps and 15 egg hits.',
+      voice: 'Siege of the tower. Two balls, full attack.', labels: ['Ramp shots', 'Egg hits'],
+    },
+    final: {
+      name: 'The Ember Throne', brief: "Three-ball finale: both ramps, F-I-R-E and the dragon's mouth.",
+      voice: 'Claim the ember throne. This is the big one.', labels: ['Dragon Tail', 'Tower Rail', 'F-I-R-E', "Dragon's Mouth"],
+    },
+  },
+};
+
+export const TABLES: Record<TableId, TableSpec> = { galactic: GALACTIC, abyss: ABYSS, neon: NEON, clockwork: CLOCKWORK, ember: EMBER };
+/** the tables in the picker; Clockwork stays in the code but is not offered */
+export const TABLE_IDS: TableId[] = ['galactic', 'abyss', 'neon', 'ember'];
 
 export function isTableId(v: unknown): v is TableId {
-  return v === 'galactic' || v === 'abyss' || v === 'neon' || v === 'hyperdrive';
+  return v === 'galactic' || v === 'abyss' || v === 'neon' || v === 'clockwork' || v === 'ember';
 }

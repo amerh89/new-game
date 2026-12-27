@@ -6,7 +6,7 @@ import {
   type Profile, type Mode, type GameSummary, type Quality, type CameraMode,
 } from './profile';
 import { AudioEngine } from '../audio/audio';
-import { selectTable } from '../table/layout';
+import { selectTable, BLACK_HOLE } from '../table/layout';
 import { isTableId, type TableId } from '../table/tables';
 import { Input } from '../input/input';
 import type { TableView } from '../render/view';
@@ -92,6 +92,8 @@ export class GameRuntime {
     const s = this.profile.settings;
     if (!this.profile.unlockedSkins.includes(s.ballSkin)) s.ballSkin = 'chrome';
     if (!this.profile.unlockedThemes.includes(s.theme)) s.theme = 'nebula';
+    // Ember Throne took Hyperdrive's place: a phone that last played Hyperdrive opens Ember Throne
+    if (s.table === 'hyperdrive') s.table = 'ember';
     if (!isTableId(s.table)) s.table = 'galactic';
     selectTable(s.table as TableId);
     this.touch = isTouchDevice();
@@ -168,7 +170,8 @@ export class GameRuntime {
     this.relayout();
 
     const qs = new URLSearchParams(location.search);
-    const table = qs.get('table');
+    const qTable = qs.get('table');
+    const table = qTable === 'hyperdrive' ? 'ember' : qTable;
     if (isTableId(table)) this.setTable(table);
     const q = qs.get('q');
     if (q === 'low' || q === 'medium' || q === 'high' || q === 'ultra') this.setSetting('quality', q);
@@ -176,6 +179,19 @@ export class GameRuntime {
     if (cam === 'classic' || cam === 'modern') this.setSetting('camera', cam);
     const play = qs.get('play');
     if (play === 'classic' || play === 'campaign' || play === 'endless' || play === 'daily') this.startGame(play);
+    // ?shot=mouth: for checking the art, drop the ball into the mouth scoop a few seconds in
+    if (play && qs.get('shot') === 'mouth') {
+      window.setTimeout(() => {
+        const g = this.game;
+        const b = g?.world.balls.find((x) => x.active && !x.captured);
+        if (!g || !b) return;
+        g.world.placeBall(b, BLACK_HOLE.x, BLACK_HOLE.y - 3);
+        b.sensorsInside.delete('blackHole');
+        b.vx = 0;
+        b.vy = 40;
+        b.layer = 0;
+      }, 3000);
+    }
     this.commit({ ready: true });
   }
 
