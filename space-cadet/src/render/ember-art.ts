@@ -170,11 +170,7 @@ export function drawEmberPlayfield(theme: Theme, res: number): HTMLCanvasElement
     // one big painting of black rock split by glowing lava, stretched over the whole table
     g.drawImage(img.floor, 0, 0, W, H);
     // the painting's rock is darker than the raw floor picture, so the dragon and its gold stand out
-    g.save();
-    g.globalCompositeOperation = 'multiply';
-    g.fillStyle = 'rgb(150,120,105)';
-    g.fillRect(0, 0, W, H);
-    g.restore();
+
   } else if (img.basalt) {
     const pat = g.createPattern(img.basalt, 'repeat')!;
     pat.setTransform(new DOMMatrix().scale((24 * S) / img.basalt.width));
