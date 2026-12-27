@@ -92,6 +92,8 @@ export class GameRuntime {
     const s = this.profile.settings;
     if (!this.profile.unlockedSkins.includes(s.ballSkin)) s.ballSkin = 'chrome';
     if (!this.profile.unlockedThemes.includes(s.theme)) s.theme = 'nebula';
+    // Ember Throne took Hyperdrive's place: a phone that last played Hyperdrive opens Ember Throne
+    if (s.table === 'hyperdrive') s.table = 'ember';
     if (!isTableId(s.table)) s.table = 'galactic';
     selectTable(s.table as TableId);
     this.touch = isTouchDevice();
@@ -168,7 +170,8 @@ export class GameRuntime {
     this.relayout();
 
     const qs = new URLSearchParams(location.search);
-    const table = qs.get('table');
+    const qTable = qs.get('table');
+    const table = qTable === 'hyperdrive' ? 'ember' : qTable;
     if (isTableId(table)) this.setTable(table);
     const q = qs.get('q');
     if (q === 'low' || q === 'medium' || q === 'high' || q === 'ultra') this.setSetting('quality', q);
