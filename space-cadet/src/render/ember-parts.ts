@@ -493,10 +493,7 @@ export interface PaintedDragonHandles {
   pictureMesh: THREE.Mesh;
   mouth: THREE.MeshBasicMaterial;
   mouthMesh: THREE.Mesh;
-  breath: THREE.MeshBasicMaterial;
-  breathMesh: THREE.Mesh;
   eyes: THREE.MeshBasicMaterial;
-  light: THREE.PointLight;
 }
 
 /**
@@ -516,21 +513,16 @@ export function buildPaintedDragon(
   pic.mesh.renderOrder = 2;
   group.add(pic.mesh);
   const [mx, my] = at(art.mouth[0], art.mouth[1]);
-  // fire breath: a long flare that bursts out of the mouth toward the flippers
-  const breath = glowDisc(1, 0xff6a10, disposables);
-  breath.mesh.scale.set(2.6, 1, 7);
-  tp(mx, my - 5.5, 0.3, breath.mesh.position);
-  breath.mesh.renderOrder = 7;
-  breath.mat.opacity = 0;
-  group.add(breath.mesh);
-  const mouth = glowDisc(2.6, 0xff7a1a, disposables);
-  tp(mx, my, 0.25, mouth.mesh.position);
+  // the fire in its throat: a small glow that sits inside the painted open jaws only
+  const mouth = glowDisc(0.75, 0xff7a1a, disposables);
+  mouth.mesh.scale.set(1, 1, 1.5);
+  tp(mx, my + 0.6, 0.25, mouth.mesh.position);
   mouth.mesh.renderOrder = 7;
   group.add(mouth.mesh);
   const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
   disposables.push(eyeMat);
   for (const [u, v] of art.eyes) {
-    const e = glowDisc(0.75, 0xffd23a, disposables);
+    const e = glowDisc(0.45, 0xffd23a, disposables);
     e.mesh.material = eyeMat;
     eyeMat.map = e.mat.map;
     const [ex, ey] = at(u, v);
@@ -538,10 +530,7 @@ export function buildPaintedDragon(
     e.mesh.renderOrder = 7;
     group.add(e.mesh);
   }
-  const light = new THREE.PointLight(0xff8a2a, 20, 14, 1.6);
-  tp(mx, my + 2, 3, light.position);
-  group.add(light);
-  return { group, picture: pic.mat, pictureMesh: pic.mesh, mouth: mouth.mat, mouthMesh: mouth.mesh, breath: breath.mat, breathMesh: breath.mesh, eyes: eyeMat, light };
+  return { group, picture: pic.mat, pictureMesh: pic.mesh, mouth: mouth.mat, mouthMesh: mouth.mesh, eyes: eyeMat };
 }
 
 export interface PaintedTowerHandles {

@@ -169,6 +169,12 @@ export function drawEmberPlayfield(theme: Theme, res: number): HTMLCanvasElement
   if (img.floor) {
     // one big painting of black rock split by glowing lava, stretched over the whole table
     g.drawImage(img.floor, 0, 0, W, H);
+    // the painting's rock is darker than the raw floor picture, so the dragon and its gold stand out
+    g.save();
+    g.globalCompositeOperation = 'multiply';
+    g.fillStyle = 'rgb(150,120,105)';
+    g.fillRect(0, 0, W, H);
+    g.restore();
   } else if (img.basalt) {
     const pat = g.createPattern(img.basalt, 'repeat')!;
     pat.setTransform(new DOMMatrix().scale((24 * S) / img.basalt.width));
@@ -253,8 +259,7 @@ export function drawEmberPlayfield(theme: Theme, res: number): HTMLCanvasElement
   if (BASH_TOY) {
     const [cx, cy] = dragonArtCentre();
     const dh = DRAGON_ART.h, dw = dh * DRAGON_ART.aspect;
-    // a warm glow and a soft dark shadow underneath lift it off the rock
-    glowAt(cx, cy, dh * 0.62, '#ffae3a', 0.28);
+    // a soft dark shadow underneath lifts it off the rock
     g.save();
     g.fillStyle = 'rgba(0,0,0,0.6)';
     g.filter = `blur(${S * 0.9}px)`;
@@ -279,7 +284,7 @@ export function drawEmberPlayfield(theme: Theme, res: number): HTMLCanvasElement
   // ---- the dragon's mouth: a fiery ring around the scoop ----
   {
     const { x, y } = BLACK_HOLE;
-    glowAt(x, y, 4, LAVA, 0.45);
+    void x; void y;
   }
 
   // ---- the ember nest under the dragon eggs ----
@@ -294,8 +299,7 @@ export function drawEmberPlayfield(theme: Theme, res: number): HTMLCanvasElement
     g.fillRect(X(cx) - 10 * S, Y(cy) - 10 * S, 20 * S, 20 * S);
     glowAt(cx, cy, 10, LAVA, 0.22);
     for (const b of BUMPERS) {
-      glowAt(b.x, b.y, b.r + 3.4, EMBER, 0.45);
-      glowStroke(g, circle(b.x, b.y, b.r + 1.5), LAVA, w * 0.4, 0.75);
+      glowAt(b.x, b.y, b.r + 3.4, EMBER, 0.3);
     }
     // embers scattered through the nest
     for (let k = 0; k < 60; k++) {

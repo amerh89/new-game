@@ -569,6 +569,9 @@ const CLOCKWORK: TableSpec = {
   // the dragon painting fills the middle, so the rings of small lights around it stay off
   hideInserts: ['ring*', 'mission0', 'mission1', 'mission2', 'mission3', 'mission4', 'mission5', 'mission6', 'mission7', 'mission8', 'missionTL*', 'portalRing*', 'belt*', 'arrowBelt*', 'bonusX*', 'dropL*', 'satelliteL', 'arrowHole*', 'standupL*', 'extraBall', 'jackpot'],
   insertAt: {
+    // the rank ladder sits a little lower so its top light stays clear of the dragon's chin
+    rank0: [25, 22.6], rank1: [25, 25.35], rank2: [25, 28.1], rank3: [25, 30.85], rank4: [25, 33.6],
+    rank5: [25, 36.35], rank6: [25, 39.1], rank7: [25, 41.85], rank8: [25, 44.6],
     arrowRampL: [15.2, 53.4, -0.02],
     arrowRampR: [38.3, 43.4, 0],
     arrowHole: [13.2, 41.6, 0.6],
@@ -754,6 +757,9 @@ const EMBER: TableSpec = {
     ],
   },
   insertAt: {
+    // the rank ladder sits a little lower so its top light stays clear of the dragon's chin
+    rank0: [25, 22.6], rank1: [25, 25.35], rank2: [25, 28.1], rank3: [25, 30.85], rank4: [25, 33.6],
+    rank5: [25, 36.35], rank6: [25, 39.1], rank7: [25, 41.85], rank8: [25, 44.6],
     arrowRampL: [15.2, 53.4, -0.02],
     arrowRampR: [38.3, 43.4, 0],
     extraBall: [19.4, 51.2],
