@@ -567,7 +567,7 @@ const CLOCKWORK: TableSpec = {
     ],
   },
   // the dragon painting fills the middle, so the rings of small lights around it stay off
-  hideInserts: ['ring*', 'mission0', 'mission1', 'mission2', 'mission3', 'mission4', 'mission5', 'mission6', 'mission7', 'mission8', 'missionTL*', 'portalRing*', 'belt*', 'arrowBelt*', 'bonusX*', 'dropL*', 'satelliteL', 'arrowHole*'],
+  hideInserts: ['ring*', 'mission0', 'mission1', 'mission2', 'mission3', 'mission4', 'mission5', 'mission6', 'mission7', 'mission8', 'missionTL*', 'portalRing*', 'belt*', 'arrowBelt*', 'bonusX*', 'dropL*', 'satelliteL', 'arrowHole*', 'standupL*', 'extraBall', 'jackpot'],
   insertAt: {
     arrowRampL: [15.2, 53.4, -0.02],
     arrowRampR: [38.3, 43.4, 0],

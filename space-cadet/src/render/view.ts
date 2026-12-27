@@ -177,6 +177,8 @@ export class TableView {
   /** ember parts: the dragon on its gold and the castle tower */
   private dragon: PaintedDragonHandles | null = null;
   private tower: PaintedTowerHandles | null = null;
+  private dragonHeld = false;
+  private dragonBreath = 0;
   private spinner!: THREE.Object3D;
   private gate!: THREE.Object3D;
   private orbitGate!: THREE.Object3D;
@@ -577,6 +579,8 @@ export class TableView {
       // every wall on the playfield floor gets a tube: cabinet, rails, lane dividers, sling rubbers
       if (wd.layer !== 0 || wd.style === 'pocket' || wd.style === 'gate' || wd.style === 'ramp') continue;
       if (wd.pts.length < 2) continue;
+      // on the ember table the painted dragon covers its own rails: they still stop the ball, they just aren't drawn
+      if (currentTable.id === 'ember' && BASH_TOY && wd.pts.every(([px, py]) => Math.hypot(px - BASH_TOY!.x, py - BASH_TOY!.y) < 8)) continue;
       const h = wd.height + 0.25;
       const path = new THREE.CurvePath<THREE.Vector3>();
       let len = 0;
@@ -1101,6 +1105,39 @@ export class TableView {
       this.table.add(m);
       this.drops.push({ mesh: m, y: 1.15 });
     });
+    if (currentTable.id === 'ember' && DROPS.length > 1) {
+      // a painted red-and-gold shield on the floor in front of each F-I-R-E target, with its letter
+      const a = DROPS[0], b = DROPS[DROPS.length - 1];
+      const sh = (Math.hypot(b.cx - a.cx, b.cy - a.cy) / (DROPS.length - 1)) * 1.12;
+      DROPS.forEach((d, i) => {
+        const p = picturePlane('ember_shield_art.png', sh * (238 / 300), sh, this.disposables);
+        tp(d.cx - 3.4, d.cy, 0.1, p.mesh.position);
+        p.mesh.renderOrder = 3;
+        this.table.add(p.mesh);
+        const l = currentTable.bankLetters?.drops[i];
+        if (l) {
+          const c = document.createElement('canvas');
+          c.width = c.height = 96;
+          const g = c.getContext('2d')!;
+          g.font = "900 64px Georgia, 'Times New Roman', serif";
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.lineWidth = 9;
+          g.strokeStyle = 'rgba(60,8,4,0.95)';
+          g.strokeText(l, 48, 52);
+          g.fillStyle = '#fff1c2';
+          g.fillText(l, 48, 52);
+          const tex = new THREE.CanvasTexture(c);
+          tex.colorSpace = THREE.SRGBColorSpace;
+          const lm = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
+          this.disposables.push(tex, lm);
+          const lt = new THREE.Mesh(new THREE.PlaneGeometry(sh * 0.62, sh * 0.62).rotateX(-Math.PI / 2), lm);
+          tp(d.cx - 3.4, d.cy + sh * 0.02, 0.12, lt.position);
+          lt.renderOrder = 4;
+          this.table.add(lt);
+        }
+      });
+    }
     const sGeo = new THREE.BoxGeometry(0.5, 1.9, 2.6);
     STANDUPS.forEach(() => {
       const mat = this.std({ color: currentTable.colors.standup, emissive: new THREE.Color(currentTable.colors.standup), emissiveIntensity: 0.15, roughness: 0.3 });
@@ -1110,6 +1147,14 @@ export class TableView {
     STANDUPS.forEach((s, i) => {
       const m = new THREE.Mesh(s.faceAngle !== undefined ? placedGeo : sGeo, this.standupMats[i]);
       tp(s.cx, s.cy, 1.25, m.position);
+      // on the dragon's hoard the targets are low gold plates, so the painting shows around them
+      if (currentTable.id === 'ember') {
+        m.scale.y = 0.45;
+        m.position.y = 0.45;
+        this.standupMats[i].color.set(0xffc23a);
+        this.standupMats[i].emissive.set(0xff9a1a);
+        this.standupMats[i].metalness = 0.6;
+      }
       if (s.faceAngle !== undefined) m.rotation.y = s.faceAngle - Math.PI / 2;
       m.castShadow = true;
       this.table.add(m);
@@ -1120,6 +1165,10 @@ export class TableView {
       const mat = this.phys({ color: 0xffcf3a, emissive: new THREE.Color(0xffb000), emissiveIntensity: 0.15, roughness: 0.25, clearcoat: 0.8 });
       const m = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.9, 0.5), mat);
       tp(t.cx, t.cy, 1.25, m.position);
+      if (currentTable.id === 'ember') {
+        m.scale.y = 0.45;
+        m.position.y = 0.45;
+      }
       if (t.faceAngle !== undefined) m.rotation.y = t.faceAngle - Math.PI / 2;
       m.castShadow = true;
       this.table.add(m);
@@ -2400,13 +2449,26 @@ export class TableView {
     // the dragon breathes: its mouth glows, brighter when the mouth is lit or holds a ball;
     // a hit makes it flinch, and its jaw opens wide while it holds a ball
     if (this.dragon) {
+      // the dragon comes alive: its mouth glows hotter when lit and roars with fire while it holds a ball,
+      // its eyes flare when it is hit, and it breathes a burst of fire when it spits the ball back out
       const d = this.dragon;
       const fl = game.targetFlash['satellite'] ?? 0;
       const holeLit = (L['arrowHole'] ?? 0) > 0.5;
-      const k = game.tilted ? 0.15 : 0.7 + 0.25 * Math.sin(t * 2.3) + (holeLit ? 0.7 + 0.4 * Math.sin(t * 7) : 0) + (game.holeBall ? 2 : 0) + fl * 1.5;
+      const holding = !!game.holeBall;
+      if (this.dragonHeld && !holding) this.dragonBreath = 1;
+      this.dragonHeld = holding;
+      this.dragonBreath = Math.max(0, this.dragonBreath - rdt * 1.4);
+      const br = this.dragonBreath;
+      const k = game.tilted ? 0.15 : 0.7 + 0.25 * Math.sin(t * 2.3) + (holeLit ? 0.7 + 0.4 * Math.sin(t * 7) : 0) + (holding ? 1.8 + 0.6 * Math.sin(t * 19) : 0) + fl * 1.5 + br * 2;
       d.mouth.color.set('#ff7a1a').multiplyScalar(k);
+      d.mouthMesh.scale.setScalar(1 + (holding ? 0.35 : 0) + br * 0.6);
+      d.breath.opacity = Math.min(1, br * 1.6);
+      d.breath.color.set('#ff6a10').multiplyScalar(1.6);
+      d.breathMesh.scale.set(2.2 + br * 1.4, 1, 3 + (1 - br) * 6);
       d.light.intensity = 10 + 14 * k;
-      d.eyes.color.set('#ffd23a').multiplyScalar(game.tilted ? 0.2 : 0.6 + 0.2 * Math.sin(t * 1.7) + fl * 2.5);
+      d.eyes.color.set('#ffd23a').multiplyScalar(game.tilted ? 0.2 : 0.7 + 0.25 * Math.sin(t * 1.7) + fl * 3 + (holding ? 1.5 : 0) + br * 2);
+      d.picture.color.setScalar(game.tilted ? 0.45 : 1 + fl * 0.35 + br * 0.15);
+      d.pictureMesh.position.y = 0.08 + fl * 0.15;
     }
     // the Chrono Engine's gears turn and its hands sweep; a hit makes the gears spin up
     if (this.engineTop) {

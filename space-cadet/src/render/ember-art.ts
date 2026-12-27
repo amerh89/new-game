@@ -48,7 +48,7 @@ const IMAGE_FILES: Record<keyof EmberImages, string> = {
  * units, and where its open mouth and eyes sit in the picture (0..1 across, 0..1 down).
  * The picture is placed so its mouth is right over the mouth scoop.
  */
-export const DRAGON_ART = { h: 24, aspect: 863 / 891, mouth: [0.5, 0.83] as const, eyes: [[0.419, 0.707], [0.541, 0.707]] as const };
+export const DRAGON_ART = { h: 26, aspect: 863 / 891, mouth: [0.5, 0.83] as const, eyes: [[0.419, 0.707], [0.541, 0.707]] as const };
 export function dragonArtCentre(): [number, number] {
   return [BLACK_HOLE.x, BLACK_HOLE.y + (DRAGON_ART.mouth[1] - 0.5) * DRAGON_ART.h];
 }
@@ -262,9 +262,9 @@ export function drawEmberPlayfield(theme: Theme, res: number): HTMLCanvasElement
     g.ellipse(X(cx + 0.5), Y(cy - 0.7), (dw / 2) * 0.97 * S, (dh / 2) * 0.93 * S, 0, 0, Math.PI * 2);
     g.fill();
     g.restore();
-    if (img.dragon) {
-      g.drawImage(img.dragon, X(cx - dw / 2), Y(cy + dh / 2), dw * S, dh * S);
-    } else {
+    // the dragon picture itself lies just above the floor as its own piece (ember-parts.ts), so it keeps its
+    // full colour; this stand-in only shows if that picture never loads
+    if (!img.dragon) {
       const dg = g.createRadialGradient(X(cx), Y(cy), 0, X(cx), Y(cy), (dh / 2) * S);
       dg.addColorStop(0, 'rgba(255,200,90,0.85)');
       dg.addColorStop(0.55, 'rgba(200,130,40,0.7)');
@@ -315,8 +315,8 @@ export function drawEmberPlayfield(theme: Theme, res: number): HTMLCanvasElement
     DROPS.forEach((d, i) => {
       const x = d.cx - 3.4, y = d.cy;
       glowAt(x, y, sh * 0.8, LAVA, 0.25);
-      if (img.shield) g.drawImage(img.shield, X(x - sw / 2), Y(y + sh / 2), sw * S, sh * S);
-      const l = letters0?.drops[i];
+      void sw;
+      const l = img.shield ? undefined : letters0?.drops[i];
       if (l) {
         g.save();
         g.font = `900 ${sh * 0.5 * S}px Georgia, 'Times New Roman', serif`;

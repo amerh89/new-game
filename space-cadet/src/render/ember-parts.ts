@@ -462,7 +462,8 @@ export function emberPicture(file: string): THREE.Texture {
 
 /** a flat picture lying on the table at height h, w wide and d deep (table units) */
 export function picturePlane(file: string, w: number, d: number, disposables: { dispose(): void }[]) {
-  const mat = new THREE.MeshBasicMaterial({ map: emberPicture(file), transparent: true, depthWrite: false, alphaTest: 0.02 });
+  // no fog: from the far-away classic camera the scene fog would dull the painting to a dark smudge
+  const mat = new THREE.MeshBasicMaterial({ map: emberPicture(file), transparent: true, depthWrite: false, alphaTest: 0.02, fog: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   const geo = new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2);
   disposables.push(mat, geo);
   return { mesh: new THREE.Mesh(geo, mat), mat };
@@ -480,7 +481,7 @@ function glowDisc(r: number, color: number, disposables: { dispose(): void }[]) 
   g.fillStyle = gr;
   g.fillRect(0, 0, 64, 64);
   const tex = new THREE.CanvasTexture(c);
-  const mat = new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const mat = new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
   const geo = new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2);
   disposables.push(mat, geo, tex);
   return { mesh: new THREE.Mesh(geo, mat), mat };
@@ -488,7 +489,12 @@ function glowDisc(r: number, color: number, disposables: { dispose(): void }[]) 
 
 export interface PaintedDragonHandles {
   group: THREE.Group;
+  picture: THREE.MeshBasicMaterial;
+  pictureMesh: THREE.Mesh;
   mouth: THREE.MeshBasicMaterial;
+  mouthMesh: THREE.Mesh;
+  breath: THREE.MeshBasicMaterial;
+  breathMesh: THREE.Mesh;
   eyes: THREE.MeshBasicMaterial;
   light: THREE.PointLight;
 }
@@ -504,12 +510,24 @@ export function buildPaintedDragon(
   const group = new THREE.Group();
   const w = art.h * art.aspect;
   const at = (u: number, v: number): [number, number] => [centre[0] + (u - 0.5) * w, centre[1] + (0.5 - v) * art.h];
+  // the painted dragon coiled on its gold, lying just above the rock
+  const pic = picturePlane('ember_dragon.png', w, art.h, disposables);
+  tp(centre[0], centre[1], 0.08, pic.mesh.position);
+  pic.mesh.renderOrder = 2;
+  group.add(pic.mesh);
   const [mx, my] = at(art.mouth[0], art.mouth[1]);
+  // fire breath: a long flare that bursts out of the mouth toward the flippers
+  const breath = glowDisc(1, 0xff6a10, disposables);
+  breath.mesh.scale.set(2.6, 1, 7);
+  tp(mx, my - 5.5, 0.3, breath.mesh.position);
+  breath.mesh.renderOrder = 7;
+  breath.mat.opacity = 0;
+  group.add(breath.mesh);
   const mouth = glowDisc(2.6, 0xff7a1a, disposables);
   tp(mx, my, 0.25, mouth.mesh.position);
   mouth.mesh.renderOrder = 7;
   group.add(mouth.mesh);
-  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+  const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffd23a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, fog: false });
   disposables.push(eyeMat);
   for (const [u, v] of art.eyes) {
     const e = glowDisc(0.75, 0xffd23a, disposables);
@@ -523,7 +541,7 @@ export function buildPaintedDragon(
   const light = new THREE.PointLight(0xff8a2a, 20, 14, 1.6);
   tp(mx, my + 2, 3, light.position);
   group.add(light);
-  return { group, mouth: mouth.mat, eyes: eyeMat, light };
+  return { group, picture: pic.mat, pictureMesh: pic.mesh, mouth: mouth.mat, mouthMesh: mouth.mesh, breath: breath.mat, breathMesh: breath.mesh, eyes: eyeMat, light };
 }
 
 export interface PaintedTowerHandles {
